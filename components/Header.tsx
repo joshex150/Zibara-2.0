@@ -99,16 +99,17 @@ export default function Header() {
         // the page beneath it cross-fades (see globals.css).
         style={{ viewTransitionName: 'site-header' }}
       >
-             {/* Announcement bar */}
-             <div className="hidden md:block">
+        {/* Announcement bar: the tablet width has room for its centre line
+            only; the full nav waits for lg and the menu button covers below. */}
+        <div className="hidden md:block">
           <div className="max-w-[1400px] mx-auto px-6 h-9 flex items-center justify-between">
-            <span className="text-[10px] leading-none tracking-[0.35em] text-zibara-cream/65 uppercase font-mono">
+            <span className="text-[10px] leading-none tracking-[0.35em] text-zibara-cream/65 uppercase font-mono whitespace-nowrap hidden lg:inline">
               {getContentValue('header_announcement_left', 'Lagos · Abuja · London')}
             </span>
-            <span className="text-[10px] leading-none tracking-[0.35em] text-zibara-cream/65 uppercase font-mono">
+            <span className="text-[10px] leading-none tracking-[0.35em] text-zibara-cream/65 uppercase font-mono whitespace-nowrap truncate mx-auto lg:mx-0">
               {getContentValue('header_announcement_center', 'You belong in rooms where taste is understood')}
             </span>
-            <span className="text-[10px] leading-none tracking-[0.35em] text-zibara-cream/65 uppercase font-mono">
+            <span className="text-[10px] leading-none tracking-[0.35em] text-zibara-cream/65 uppercase font-mono whitespace-nowrap hidden lg:inline">
               {getContentValue('header_announcement_right', 'New arrivals — Season III')}
             </span>
           </div>
@@ -125,7 +126,7 @@ export default function Header() {
           </Link>
 
           {/* Desktop nav */}
-          <nav className="hidden md:flex items-center gap-8">
+          <nav className="hidden lg:flex items-center gap-8">
             {navLinks.map((link) => (
               <Link
                 key={link.href}
@@ -163,7 +164,7 @@ export default function Header() {
             <button
               onClick={openMenu}
               aria-label="Open menu"
-              className="md:hidden flex flex-col gap-[5px] group"
+              className="lg:hidden flex flex-col gap-[5px] group"
             >
               <span className="block w-5 h-px bg-zibara-cream/75 group-hover:bg-zibara-cream transition-colors duration-300" />
               <span className="block w-3 h-px bg-zibara-cream/75 group-hover:bg-zibara-cream transition-colors duration-300" />

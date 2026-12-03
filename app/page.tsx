@@ -437,7 +437,9 @@ export default function Home() {
               </span>
             </div>
 
-            {/* Desktop asymmetric 3-col grid */}
+            {/* Desktop asymmetric 3-col grid. The four 4:3 tiles set the row
+                heights and the lead piece spans both rows, so every cell is
+                filled exactly at any width. */}
             <div
               className="hidden md:grid grid-cols-3 gap-4"
               style={{ gridTemplateRows: "auto auto" }}
@@ -445,7 +447,6 @@ export default function Home() {
               <Link
                 href={`/product/${homeProducts[0]._id}`}
                 className="row-span-2 relative overflow-hidden group bg-zibara-espresso"
-                style={{ minHeight: "600px" }}
               >
                 <ProductCardMedia
                   product={homeProducts[0]}
@@ -455,6 +456,7 @@ export default function Home() {
                   className="absolute inset-0"
                   sizes="33vw"
                   showCta={false}
+                  framed={false}
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-zibara-black/85 via-zibara-black/10 to-transparent flex items-end p-6">
                   <div>
@@ -480,6 +482,7 @@ export default function Home() {
                     className="w-full h-full"
                     sizes="33vw"
                     showCta={false}
+                    framed={false}
                   />
                   <div className="absolute inset-0 bg-zibara-black/0 group-hover:bg-zibara-black/50 transition-colors duration-500 flex items-end p-4">
                     <div className="opacity-0 group-hover:opacity-100 transition-opacity duration-300">
@@ -505,6 +508,7 @@ export default function Home() {
                       tone="deep"
                       className="aspect-[3/4] mb-2"
                       sizes="50vw"
+                      framed={false}
                     />
                     <p className="text-[10px] uppercase tracking-wider font-mono text-zibara-cream/75">
                       {p.name}
