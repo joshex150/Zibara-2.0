@@ -7,7 +7,7 @@ import SiteContent from '@/models/SiteContent';
 import SizeGuide from '@/models/SizeGuide';
 import { ensureSiteContentRegistry } from '@/lib/siteContentRegistry';
 import { getPublicCurrencyRates } from '@/lib/currencyRates';
-import { getCommerceConfig } from '@/lib/commerce';
+import { readCommerceConfig } from '@/lib/commerce';
 
 function plain<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
@@ -15,7 +15,11 @@ function plain<T>(value: T): T {
 
 export const getInitialPublicData = unstable_cache(async () => {
   await connectDB();
-  await ensureSiteContentRegistry();
+  // Adding missing default keys is housekeeping: if it cannot write, the
+  // storefront still renders from what is saved.
+  await ensureSiteContentRegistry().catch((error) => {
+    console.error(JSON.stringify({ level: 'error', event: 'public_data.registry_failed', error: error instanceof Error ? error.message : String(error) }));
+  });
   const [products, collections, categories, siteContent, sizeGuide, currencies, commerceConfig] = await Promise.all([
     Product.find({}).sort({ createdAt: -1 }).lean(),
     Collection.find({ published: true }).populate('productIds').sort({ createdAt: -1 }).lean(),
@@ -23,7 +27,7 @@ export const getInitialPublicData = unstable_cache(async () => {
     SiteContent.find({}).sort({ section: 1, key: 1 }).lean(),
     SizeGuide.findOne({}).lean(),
     getPublicCurrencyRates(),
-    getCommerceConfig(),
+    readCommerceConfig(),
   ]);
   // Only what the storefront shows; gateway and admin settings stay private.
   const commerce = commerceConfig ? {

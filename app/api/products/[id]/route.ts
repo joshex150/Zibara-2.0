@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { PUBLIC_FRESH } from '@/lib/cacheHeaders';
 import { isValidObjectId } from 'mongoose';
 import connectDB from '@/lib/mongodb';
 import Product from '@/models/Product';
@@ -11,6 +12,6 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     await connectDB();
     const product = await Product.findById(id).lean();
     if (!product) throw new ApiError(404, 'Product not found.', 'NOT_FOUND');
-    return success(product, { headers: { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300' } });
+    return success(product, { headers: { 'Cache-Control': PUBLIC_FRESH } });
   } catch (error) { return handleApiError(error, 'products.read_failed'); }
 }

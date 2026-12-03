@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { PUBLIC_FRESH } from '@/lib/cacheHeaders';
 import connectDB from '@/lib/mongodb';
 import Product from '@/models/Product';
 import { handleApiError, paginationFrom, success } from '@/lib/api';
@@ -14,7 +15,7 @@ export async function GET(request: NextRequest) {
       Product.countDocuments(query),
     ]);
     return success(products, { headers: {
-      'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
+      'Cache-Control': PUBLIC_FRESH,
       'X-Total-Count': String(total), 'X-Page': String(page), 'X-Page-Size': String(limit),
     } });
   } catch (error) { return handleApiError(error, 'products.list_failed'); }

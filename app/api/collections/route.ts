@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { PUBLIC_FRESH } from '@/lib/cacheHeaders';
 import connectDB from '@/lib/mongodb';
 import Collection from '@/models/Collection';
 import { handleApiError, paginationFrom, success } from '@/lib/api';
@@ -12,7 +13,7 @@ export async function GET(request: NextRequest) {
       Collection.countDocuments({ published: true }),
     ]);
     return success(collections, { headers: {
-      'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600',
+      'Cache-Control': PUBLIC_FRESH,
       'X-Total-Count': String(total), 'X-Page': String(page), 'X-Page-Size': String(limit),
     } });
   } catch (error) { return handleApiError(error, 'collections.list_failed'); }

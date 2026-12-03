@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
-import { getCommerceConfig } from '@/lib/commerce';
+import { readCommerceConfig } from '@/lib/commerce';
 
 export async function GET() {
   try {
     await connectDB();
-    const config = await getCommerceConfig();
+    const config = await readCommerceConfig();
     return NextResponse.json({ success: true, data: {
       expressEnabled: config.expressEnabled,
       nigeriaShippingFee: config.nigeriaShippingFee,

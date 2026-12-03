@@ -73,6 +73,17 @@ export function allocateProportionally(total: number, weights: number[], digits:
   });
 }
 
+/**
+ * The commerce settings for read-only pages (the storefront snapshot, the
+ * public config endpoint). It never writes: when no settings have been saved
+ * yet it answers with the schema defaults, so a storefront read cannot fail
+ * just because the database refuses to create the settings document.
+ */
+export async function readCommerceConfig() {
+  const saved = await CommerceConfig.findOne({ key: 'default' }).lean();
+  return saved ?? new CommerceConfig({ key: 'default' }).toObject();
+}
+
 export async function getCommerceConfig() {
   return CommerceConfig.findOneAndUpdate(
     { key: 'default' },
