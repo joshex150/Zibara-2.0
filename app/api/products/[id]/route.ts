@@ -1,29 +1,16 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
+import { isValidObjectId } from 'mongoose';
 import connectDB from '@/lib/mongodb';
 import Product from '@/models/Product';
+import { ApiError, handleApiError, success } from '@/lib/api';
 
-// GET single product (public)
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    await connectDB();
     const { id } = await params;
-    const product = await Product.findById(id);
-    
-    if (!product) {
-      return NextResponse.json(
-        { success: false, error: 'Product not found' },
-        { status: 404 }
-      );
-    }
-    
-    return NextResponse.json({ success: true, data: product });
-  } catch (error: any) {
-    return NextResponse.json(
-      { success: false, error: error.message },
-      { status: 500 }
-    );
-  }
+    if (!isValidObjectId(id)) throw new ApiError(400, 'Invalid product identifier.', 'VALIDATION_ERROR');
+    await connectDB();
+    const product = await Product.findById(id).lean();
+    if (!product) throw new ApiError(404, 'Product not found.', 'NOT_FOUND');
+    return success(product, { headers: { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300' } });
+  } catch (error) { return handleApiError(error, 'products.read_failed'); }
 }

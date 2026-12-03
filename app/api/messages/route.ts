@@ -1,33 +1,16 @@
-import { NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import connectDB from '@/lib/mongodb';
 import Message from '@/models/Message';
+import { handleApiError, parseJson, success } from '@/lib/api';
+import { enforceRateLimit } from '@/lib/rateLimit';
+import { messageSchema } from '@/lib/schemas';
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
+    await enforceRateLimit(request, 'contact-message', 5, 10 * 60_000);
+    const body = await parseJson(request, messageSchema);
     await connectDB();
-    const body = await request.json();
-
-    const { name, email, message } = body;
-
-    if (!name || !email || !message) {
-      return NextResponse.json(
-        { success: false, error: 'Name, email, and message are required' },
-        { status: 400 }
-      );
-    }
-
-    const newMessage = await Message.create({
-      name,
-      email,
-      message,
-    });
-
-    return NextResponse.json({ success: true, data: newMessage }, { status: 201 });
-  } catch (error) {
-    console.error('Error creating message:', error);
-    return NextResponse.json(
-      { success: false, error: 'Failed to send message' },
-      { status: 500 }
-    );
-  }
+    const message = await Message.create({ ...body, email: body.email.toLowerCase() });
+    return success(message, { status: 201 });
+  } catch (error) { return handleApiError(error, 'messages.create_failed'); }
 }

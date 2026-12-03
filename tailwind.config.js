@@ -23,6 +23,8 @@ module.exports = {
       fontFamily: {
         display:  ['var(--font-cormorant)', 'serif'],
         serif:    ['var(--font-cormorant)', 'serif'],
+        cormorant: ['var(--font-cormorant)', 'serif'],
+        'cormorant-garamond': ['var(--font-cormorant-garamond)', 'serif'],
         mono:     ['var(--font-space-mono)', 'monospace'],
         sans:     ['var(--font-space-mono)', 'monospace'],
       },

@@ -8,11 +8,15 @@ import { ArrowLeft, Save, Trash2, Plus, X, Check, Upload } from 'lucide-react';
 import ImageUploading from 'react-images-uploading';
 import BrandLoader from '@/components/BrandLoader';
 import toast from 'react-hot-toast';
+import { uploadImage, IMAGE_UPLOAD_HINT } from '@/lib/clientUpload';
+import { formatListPrice } from '@/lib/productPricing';
+import { cloudinaryThumb } from '@/lib/cloudinaryUrl';
 
 interface Product {
   _id: string;
   name: string;
   price: number;
+  priceCurrency?: string;
   images: string[];
 }
 
@@ -62,12 +66,10 @@ export default function AdminCollectionEditPage() {
   const uploadFile = async (file: File, isCoverImage: boolean = false, imageIndex?: number) => {
     setUploading(true);
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-      const response = await fetch('/api/upload', { method: 'POST', body: formData });
-      if (!response.ok) throw new Error('Failed to upload file');
-      const data = await response.json();
-      toast.success('Image uploaded successfully!');
+      // Signed direct-to-Cloudinary upload: large originals never pass
+      // through our server, so phone photos up to 20 MB upload reliably.
+      const data = { url: await uploadImage(file) };
+      toast.success('Image uploaded.');
       if (isCoverImage) {
         setForm(prev => ({ ...prev, coverImage: data.url }));
       } else if (imageIndex !== undefined) {
@@ -76,9 +78,8 @@ export default function AdminCollectionEditPage() {
         setForm(prev => ({ ...prev, images: [...prev.images.filter(img => img.trim()), data.url] }));
       }
       return data;
-    } catch (error: any) {
-      console.error('Error uploading file:', error.message);
-      toast.error('Failed to upload image');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to upload image.');
       return null;
     } finally {
       setUploading(false);
@@ -361,7 +362,7 @@ export default function AdminCollectionEditPage() {
                 <div className="space-y-4">
                   {form.coverImage && (
                     <div className="aspect-video bg-zibara-deep overflow-hidden max-w-md border border-zibara-cream/25">
-                      <img src={form.coverImage} alt="Cover preview" className="w-full h-full object-cover" />
+                      <img src={cloudinaryThumb(form.coverImage, 768)} alt="Cover preview" className="w-full h-full object-cover" />
                     </div>
                   )}
                   <div className="flex gap-2 flex-wrap">
@@ -417,7 +418,7 @@ export default function AdminCollectionEditPage() {
                       const imageUrl = typeof image.data_url === 'string' ? image.data_url : '';
                       return (
                         <div key={index} className="relative w-28 h-28 overflow-hidden border border-zibara-cream/25">
-                          <img src={imageUrl} alt={`Gallery image ${index + 1}`} className="w-full h-full object-cover" />
+                          <img src={cloudinaryThumb(imageUrl, 320)} alt={`Gallery image ${index + 1}`} className="w-full h-full object-cover" />
                           <div className="absolute inset-0 bg-black/50 opacity-0 hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5">
                             <button
                               type="button"
@@ -455,6 +456,7 @@ export default function AdminCollectionEditPage() {
                 </div>
               )}
             </ImageUploading>
+            <p className="mt-2 text-[9px] font-mono text-zibara-cream/40">{IMAGE_UPLOAD_HINT}</p>
           </div>
 
           {/* Products */}
@@ -484,13 +486,13 @@ export default function AdminCollectionEditPage() {
                       )}
                       <div className="aspect-square bg-zibara-deep overflow-hidden mb-2">
                         <img
-                          src={product.images[0] || '/placeholder.png'}
+                          src={cloudinaryThumb(product.images[0] || '/placeholder.png', 320)}
                           alt={product.name}
                           className="w-full h-full object-cover"
                         />
                       </div>
                       <p className="text-[9px] font-mono uppercase tracking-[0.1em] text-zibara-cream truncate">{product.name}</p>
-                      <p className="text-[9px] font-mono text-zibara-cream/40">${product.price}</p>
+                      <p className="text-[9px] font-mono text-zibara-cream/40">{formatListPrice(product)}</p>
                     </button>
                   );
                 })}

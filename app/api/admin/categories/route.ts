@@ -1,64 +1,33 @@
-import { NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { NextRequest } from 'next/server';
 import connectDB from '@/lib/mongodb';
 import Category from '@/models/Category';
+import { requireAdmin } from '@/lib/adminAuth';
+import { handleApiError, paginationFrom, parseJson, success } from '@/lib/api';
+import { categorySchema } from '@/lib/schemas';
+import { revalidateTag } from 'next/cache';
 
-// GET all categories
-export async function GET() {
+const slugify = (value: string) => value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+
+export async function GET(request: NextRequest) {
+  const authError = await requireAdmin(request); if (authError) return authError;
   try {
-    const session = await getServerSession(authOptions);
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
-
     await connectDB();
-    const categories = await Category.find({}).sort({ order: 1, name: 1 });
-    return NextResponse.json({ success: true, data: categories });
-  } catch (error) {
-    console.error('Error fetching categories:', error);
-    return NextResponse.json(
-      { success: false, error: 'Failed to fetch categories' },
-      { status: 500 }
-    );
-  }
+    const { page, limit, skip } = paginationFrom(request, { page: 1, limit: 100, max: 200 });
+    const [categories, total] = await Promise.all([
+      Category.find({}).sort({ order: 1, name: 1 }).skip(skip).limit(limit).lean(),
+      Category.countDocuments({}),
+    ]);
+    return success(categories, { headers: { 'X-Total-Count': String(total), 'X-Page': String(page), 'X-Page-Size': String(limit) } });
+  } catch (error) { return handleApiError(error, 'admin.categories.list_failed'); }
 }
 
-// POST create new category
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
+  const authError = await requireAdmin(request); if (authError) return authError;
   try {
-    const session = await getServerSession(authOptions);
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
-
+    const body = await parseJson(request, categorySchema);
     await connectDB();
-    const body = await request.json();
-
-    // Generate slug from name
-    const slug = body.name
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '');
-
-    const category = await Category.create({
-      ...body,
-      slug,
-    });
-
-    return NextResponse.json({ success: true, data: category }, { status: 201 });
-  } catch (error: any) {
-    console.error('Error creating category:', error);
-    if (error.code === 11000) {
-      return NextResponse.json(
-        { success: false, error: 'Category with this name already exists' },
-        { status: 400 }
-      );
-    }
-    return NextResponse.json(
-      { success: false, error: 'Failed to create category' },
-      { status: 500 }
-    );
-  }
+    const category = await Category.create({ ...body, slug: slugify(body.name) });
+    revalidateTag('categories', { expire: 0 });
+    return success(category, { status: 201 });
+  } catch (error) { return handleApiError(error, 'admin.categories.create_failed'); }
 }

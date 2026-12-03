@@ -1,56 +1,18 @@
 import { defineConfig, devices } from '@playwright/test';
-import fs from 'fs';
-import path from 'path';
-
-const loadEnvFile = () => {
-  const envPath = path.join(process.cwd(), '.env');
-  if (!fs.existsSync(envPath)) return {};
-
-  return fs.readFileSync(envPath, 'utf8')
-    .split(/\r?\n/)
-    .reduce<Record<string, string>>((acc, line) => {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith('#')) return acc;
-      const separator = trimmed.indexOf('=');
-      if (separator === -1) return acc;
-      const key = trimmed.slice(0, separator).trim();
-      const value = trimmed.slice(separator + 1).trim().replace(/^["']|["']$/g, '');
-      acc[key] = value;
-      return acc;
-    }, {});
-};
-
-const env = loadEnvFile();
 
 export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: false,
-  retries: process.env.CI ? 1 : 0,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 2 : 0,
   workers: 1,
-  reporter: [['list'], ['html', { open: 'never' }]],
+  reporter: 'list',
   timeout: 120_000,
+  // Seeds the e2e admin and category into the e2e database.
   globalSetup: './tests/support/global-setup.ts',
   use: {
-    baseURL: 'http://127.0.0.1:3100',
-    trace: 'retain-on-failure',
-    screenshot: 'only-on-failure',
-    video: 'retain-on-failure',
-  },
-  webServer: {
-    command: 'npm run dev -- --hostname 127.0.0.1 --port 3100',
-    url: 'http://127.0.0.1:3100',
-    reuseExistingServer: !process.env.CI,
-    timeout: 180_000,
-    env: {
-      ...process.env,
-      ...env,
-      NODE_ENV: 'development',
-      E2E_TEST_MODE: '1',
-      NEXT_PUBLIC_E2E_TEST_MODE: '1',
-      E2E_ARTIFACT_DIR: path.join(process.cwd(), '.test-artifacts'),
-      NEXTAUTH_URL: 'http://127.0.0.1:3100',
-      NEXTAUTH_SECRET: env.NEXTAUTH_SECRET || process.env.NEXTAUTH_SECRET || 'zibara-e2e-secret',
-    },
+    baseURL: 'http://127.0.0.1:3101',
+    trace: 'on-first-retry',
   },
   projects: [
     {
@@ -58,4 +20,28 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
     },
   ],
+  webServer: {
+    command:
+      'NEXT_PUBLIC_E2E_TEST_MODE=1 E2E_TEST_MODE=1 npx next dev --hostname 127.0.0.1 --port 3101',
+    url: 'http://127.0.0.1:3101',
+    reuseExistingServer: !process.env.CI,
+    timeout: 120_000,
+    env: {
+      NEXT_PUBLIC_E2E_TEST_MODE: '1',
+      E2E_TEST_MODE: '1',
+      NEXT_DIST_DIR: '.next-e2e',
+      MAIL_WORKER_ENABLED: '1',
+      // Its own database, so test orders and contacts never touch real data.
+      MONGODB_URI: process.env.E2E_MONGODB_URI || 'mongodb://127.0.0.1:27017/zibara_e2e',
+      NEXTAUTH_URL: 'http://127.0.0.1:3101',
+      NEXT_PUBLIC_SITE_URL: 'http://127.0.0.1:3101',
+      NEXTAUTH_SECRET: process.env.NEXTAUTH_SECRET || 'zibara-e2e-secret-zibara-e2e-secret',
+      E2E_ARTIFACT_DIR: '.test-artifacts',
+      // Checkout only offers a gateway that has a key. Test mode never calls it.
+      FLUTTERWAVE_SECRET_KEY: 'e2e-not-a-real-key',
+      FLUTTERWAVE_SECRET_HASH: 'e2e-not-a-real-hash',
+      EMAIL_FROM: 'ZIBARASTUDIO <orders@zibara.test>',
+      OWNER_ALERT_EMAIL: 'owner@zibara.test',
+    },
+  },
 });

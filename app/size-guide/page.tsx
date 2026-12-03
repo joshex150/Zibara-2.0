@@ -4,7 +4,8 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Ruler, Info } from 'lucide-react';
 import { useData } from '@/context/DataContext';
-import BrandLoader from '@/components/BrandLoader';
+import PageLoadingState from '@/components/PageLoadingState';
+import { consumeBackRoute } from '@/lib/routeHistory';
 
 export default function SizeGuidePage() {
   const router = useRouter();
@@ -56,7 +57,7 @@ export default function SizeGuidePage() {
   };
 
   if (sizeGuideLoading) {
-    return <BrandLoader label="Size Guide" sublabel="ZIBARASTUDIO" tone="olive" />;
+    return <PageLoadingState label="Loading size guide" />;
   }
 
   const productMeasurements = sizeGuide?.productMeasurements || [];
@@ -71,7 +72,12 @@ export default function SizeGuidePage() {
         {/* Header */}
         <div className="flex items-center gap-4 mb-8">
           <button 
-            onClick={() => router.back()}
+            onClick={() => {
+              // Back to the last page that is actually different (a product,
+              // usually) — never off the site or onto this same page.
+              const current = window.location.pathname + window.location.search;
+              router.push(consumeBackRoute(current) || '/shop');
+            }}
             className="p-2 border border-zibara-cream/15 bg-zibara-deep hover:border-zibara-cream/35 hover:bg-zibara-espresso transition-colors"
           >
             <ArrowLeft size={20} className="text-zibara-cream/80" />

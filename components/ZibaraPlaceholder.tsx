@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 
-type PlaceholderTone = 'espresso' | 'crimson' | 'olive' | 'deep';
-type PlaceholderVariant = 'hero' | 'default' | 'compact';
+export type PlaceholderTone = 'espresso' | 'crimson' | 'olive' | 'deep';
+export type PlaceholderVariant = 'hero' | 'default' | 'compact';
 
 interface ZibaraPlaceholderProps {
   label: string;
@@ -98,16 +98,16 @@ export default function ZibaraPlaceholder({
       }
     >
       <div
-        className="zibara-placeholder-glow absolute -inset-[12%] opacity-95 will-change-transform"
+        className="zibara-placeholder-glow absolute -inset-[12%] opacity-95"
         style={{ background: toneStyles.glow }}
       />
       <div className="absolute inset-0 bg-[linear-gradient(135deg,rgba(3,3,3,0.18),rgba(3,3,3,0.78))]" />
-      <div className="zibara-placeholder-ring-primary absolute inset-[10%] rounded-[40%] border border-[var(--placeholder-edge)] opacity-60 will-change-transform" />
-      <div className="zibara-placeholder-ring-secondary absolute inset-[18%] rounded-[46%] border border-[var(--placeholder-edge)] opacity-25 will-change-transform" />
-      <div className="zibara-placeholder-shimmer absolute -inset-x-[8%] inset-y-0 opacity-30 mix-blend-screen bg-[linear-gradient(120deg,transparent_0%,rgba(239,239,201,0.06)_22%,transparent_42%,transparent_100%)] will-change-transform" />
+      <div className="zibara-placeholder-ring-primary absolute inset-[10%] rounded-[40%] border border-[var(--placeholder-edge)] opacity-60" />
+      <div className="zibara-placeholder-ring-secondary absolute inset-[18%] rounded-[46%] border border-[var(--placeholder-edge)] opacity-25" />
+      <div className="zibara-placeholder-shimmer absolute -inset-x-[8%] inset-y-0 opacity-30 mix-blend-screen bg-[linear-gradient(120deg,transparent_0%,rgba(239,239,201,0.06)_22%,transparent_42%,transparent_100%)] " />
       <div className="absolute inset-0 opacity-50 bg-[radial-gradient(circle_at_center,transparent_0%,transparent_52%,rgba(3,3,3,0.4)_100%)]" />
 
-      <div className={`zibara-placeholder-panel absolute inset-0 flex ${alignmentClass} justify-center ${variantStyles.wrap} will-change-transform`}>
+      <div className={`zibara-placeholder-panel absolute inset-0 flex ${alignmentClass} justify-center ${variantStyles.wrap}`}>
         <div className={`${variantStyles.panel} mx-auto text-center`}>
           <p className={`${variantStyles.sub} font-mono uppercase text-zibara-cream/58 ${hideLabel ? '' : 'mb-2'}`}>
             {sublabel}

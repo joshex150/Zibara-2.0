@@ -16,12 +16,13 @@ if (fs.existsSync(envPath)) {
 
 const PopupSchema = new mongoose.Schema({
   enabled: { type: Boolean, default: false },
-  title: { type: String, default: 'PRIVATE ACCESS' },
-  message: { type: String, default: 'Welcome to ZIBARASTUDIO.' },
+  title: { type: String, default: 'SPECIAL ANNOUNCEMENT' },
+  message: { type: String, default: 'Welcome to ZIBARASTUDIO!' },
   showButton: { type: Boolean, default: true },
-  buttonText: { type: String, default: 'Enter Store' },
+  buttonText: { type: String, default: 'Shop Now' },
   buttonLink: { type: String, default: '/shop' },
   showOnce: { type: Boolean, default: true },
+  revision: { type: Number, min: 1, default: 1 },
   updatedAt: { type: Date, default: Date.now },
 });
 
@@ -52,16 +53,17 @@ async function seedPopup() {
       await Popup.deleteMany({});
     }
 
-    console.log('Creating branded popup...');
+    console.log('Creating disabled popup defaults...');
     
     const popupData = {
       enabled: false,
-      title: 'PRIVATE ACCESS',
-      message: 'Welcome to ZIBARASTUDIO.\n\nFor nights that matter.\n\nUse this space for salon drops, atelier appointments, or event-specific notices.',
+      title: 'SPECIAL ANNOUNCEMENT',
+      message: 'Welcome to ZIBARASTUDIO!',
       showButton: true,
-      buttonText: 'Explore the Collection',
+      buttonText: 'Shop Now',
       buttonLink: '/shop',
       showOnce: true,
+      revision: 1,
     };
 
     const popup = await Popup.create(popupData);

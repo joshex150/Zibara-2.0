@@ -1,85 +1,44 @@
-import { NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { NextRequest } from 'next/server';
+import { revalidateTag } from 'next/cache';
 import connectDB from '@/lib/mongodb';
 import SizeGuide from '@/models/SizeGuide';
+import { requireAdmin } from '@/lib/adminAuth';
+import { handleApiError, parseJson, success } from '@/lib/api';
+import { sizeGuideSchema } from '@/lib/schemas';
 
-// GET size guide (admin)
-export async function GET() {
+const defaultGuide = {
+  productMeasurements: [], bodyMeasurements: [], fitType: 'regular', stretch: 'slight',
+  measurementTips: [
+    'Measure around the fullest part of your bust, keeping the tape parallel to the floor.',
+    'Measure around your natural waistline, which is the narrowest part of your torso.',
+    'Measure around the fullest part of your hips, keeping the tape parallel to the floor.',
+    'For tops: measure from the highest point of your shoulder to your desired length.',
+    'Measure from the shoulder seam to your wrist bone with your arm slightly bent.',
+  ],
+  sizeTips: [
+    'If you are between sizes, we recommend sizing up for a more comfortable fit.',
+    'Our pieces are cut close to the body; fluid fabrics drape and settle as you wear them.',
+    'Hand-finished pieces may vary by 1-2 cm from the listed measurements.',
+    'For questions about sizing, please contact us before ordering.',
+  ],
+};
+
+export async function GET(request: NextRequest) {
+  const authError = await requireAdmin(request); if (authError) return authError;
   try {
-    const session = await getServerSession(authOptions);
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
-
     await connectDB();
-    let sizeGuide = await SizeGuide.findOne({});
-    
-    if (!sizeGuide) {
-      // Create default size guide if none exists
-      sizeGuide = await SizeGuide.create({
-        productMeasurements: [],
-        bodyMeasurements: [],
-        fitType: 'regular',
-        stretch: 'slight',
-        measurementTips: [
-          'Measure around the fullest part of your bust, keeping the tape parallel to the floor.',
-          'Measure around your natural waistline, which is the narrowest part of your torso.',
-          'Measure around the fullest part of your hips, keeping the tape parallel to the floor.',
-          'For tops: measure from the highest point of your shoulder to your desired length.',
-          'Measure from the shoulder seam to your wrist bone with your arm slightly bent.',
-        ],
-        sizeTips: [
-          'If you are between sizes, we recommend sizing up for a more comfortable fit.',
-          'Our pieces have a slight natural ease and will settle beautifully on the body over time.',
-          'Handmade items may have slight variations of 1-2 cm from the listed measurements.',
-          'For questions about sizing, please contact us before ordering.',
-        ],
-      });
-    }
-    
-    return NextResponse.json({ success: true, data: sizeGuide });
-  } catch (error) {
-    console.error('Error fetching size guide:', error);
-    return NextResponse.json(
-      { success: false, error: 'Failed to fetch size guide' },
-      { status: 500 }
-    );
-  }
+    const sizeGuide = await SizeGuide.findOneAndUpdate({}, { $setOnInsert: defaultGuide }, { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }).lean();
+    return success(sizeGuide);
+  } catch (error) { return handleApiError(error, 'admin.size_guide.read_failed'); }
 }
 
-// PUT update size guide
-export async function PUT(request: Request) {
+export async function PUT(request: NextRequest) {
+  const authError = await requireAdmin(request); if (authError) return authError;
   try {
-    const session = await getServerSession(authOptions);
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
-
+    const body = await parseJson(request, sizeGuideSchema);
     await connectDB();
-    const body = await request.json();
-    
-    // Find existing or create new
-    let sizeGuide = await SizeGuide.findOne({});
-    
-    if (sizeGuide) {
-      // Update existing
-      sizeGuide = await SizeGuide.findByIdAndUpdate(
-        sizeGuide._id,
-        { ...body, updatedAt: new Date() },
-        { new: true }
-      );
-    } else {
-      // Create new
-      sizeGuide = await SizeGuide.create({ ...body, updatedAt: new Date() });
-    }
-    
-    return NextResponse.json({ success: true, data: sizeGuide });
-  } catch (error) {
-    console.error('Error updating size guide:', error);
-    return NextResponse.json(
-      { success: false, error: 'Failed to update size guide' },
-      { status: 500 }
-    );
-  }
+    const sizeGuide = await SizeGuide.findOneAndUpdate({}, { $set: { ...body, updatedAt: new Date() } }, { returnDocument: 'after', upsert: true, runValidators: true, setDefaultsOnInsert: true }).lean();
+    revalidateTag('size-guide', { expire: 0 });
+    return success(sizeGuide);
+  } catch (error) { return handleApiError(error, 'admin.size_guide.update_failed'); }
 }

@@ -16,7 +16,7 @@ for (const envPath of envPaths) {
       if (match) {
         const key = match[1].trim();
         const value = match[2].trim().replace(/^["']|["']$/g, '');
-        process.env[key] = value;
+        process.env[key] ??= value;
       }
     });
     console.log(`Loaded env from ${envPath}`);

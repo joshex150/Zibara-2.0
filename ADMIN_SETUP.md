@@ -22,8 +22,9 @@ NEXTAUTH_URL=http://localhost:3000
 NEXTAUTH_SECRET=your-secret-key-here-change-this-in-production
 
 # Payment Gateways (Optional)
-NEXT_PUBLIC_FLUTTERWAVE_PUBLIC_KEY=FLWPUBK-your-public-key-here
-NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY=pk_test_your-public-key-here
+FLUTTERWAVE_SECRET_KEY=FLWSECK-your-secret-key
+FLUTTERWAVE_SECRET_HASH=your-webhook-hash
+PAYSTACK_SECRET_KEY=sk_test_your-secret-key
 ```
 
 ### Generate NextAuth Secret

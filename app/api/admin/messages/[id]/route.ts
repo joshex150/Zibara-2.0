@@ -1,70 +1,35 @@
-import { NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { NextRequest } from 'next/server';
+import { isValidObjectId } from 'mongoose';
 import connectDB from '@/lib/mongodb';
 import Message from '@/models/Message';
+import { requireAdmin } from '@/lib/adminAuth';
+import { ApiError, handleApiError, parseJson, success } from '@/lib/api';
+import { messageAdminUpdateSchema } from '@/lib/schemas';
 
-export async function PUT(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    const session = await getServerSession(authOptions);
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const { id } = await params;
-    await connectDB();
-    const body = await request.json();
-
-    const message = await Message.findByIdAndUpdate(id, body, { new: true });
-
-    if (!message) {
-      return NextResponse.json(
-        { success: false, error: 'Message not found' },
-        { status: 404 }
-      );
-    }
-
-    return NextResponse.json({ success: true, data: message });
-  } catch (error) {
-    console.error('Error updating message:', error);
-    return NextResponse.json(
-      { success: false, error: 'Failed to update message' },
-      { status: 500 }
-    );
-  }
+type Context = { params: Promise<{ id: string }> };
+async function validId(context: Context) {
+  const { id } = await context.params;
+  if (!isValidObjectId(id)) throw new ApiError(400, 'Invalid message identifier.', 'VALIDATION_ERROR');
+  return id;
 }
 
-export async function DELETE(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function PUT(request: NextRequest, context: Context) {
+  const authError = await requireAdmin(request); if (authError) return authError;
   try {
-    const session = await getServerSession(authOptions);
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const { id } = await params;
+    const body = await parseJson(request, messageAdminUpdateSchema);
     await connectDB();
+    const message = await Message.findByIdAndUpdate(await validId(context), { $set: body }, { returnDocument: 'after', runValidators: true }).lean();
+    if (!message) throw new ApiError(404, 'Message not found.', 'NOT_FOUND');
+    return success(message);
+  } catch (error) { return handleApiError(error, 'admin.messages.update_failed'); }
+}
 
-    const message = await Message.findByIdAndDelete(id);
-
-    if (!message) {
-      return NextResponse.json(
-        { success: false, error: 'Message not found' },
-        { status: 404 }
-      );
-    }
-
-    return NextResponse.json({ success: true, message: 'Message deleted' });
-  } catch (error) {
-    console.error('Error deleting message:', error);
-    return NextResponse.json(
-      { success: false, error: 'Failed to delete message' },
-      { status: 500 }
-    );
-  }
+export async function DELETE(request: NextRequest, context: Context) {
+  const authError = await requireAdmin(request); if (authError) return authError;
+  try {
+    await connectDB();
+    const message = await Message.findByIdAndDelete(await validId(context)).lean();
+    if (!message) throw new ApiError(404, 'Message not found.', 'NOT_FOUND');
+    return success({ deleted: true });
+  } catch (error) { return handleApiError(error, 'admin.messages.delete_failed'); }
 }

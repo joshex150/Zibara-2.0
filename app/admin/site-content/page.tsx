@@ -7,6 +7,8 @@ import Link from 'next/link';
 import { ArrowLeft, Save, Upload } from 'lucide-react';
 import BrandLoader from '@/components/BrandLoader';
 import toast from 'react-hot-toast';
+import { uploadImage, IMAGE_UPLOAD_HINT } from '@/lib/clientUpload';
+import { cloudinaryThumb } from '@/lib/cloudinaryUrl';
 import ImageUploading from 'react-images-uploading';
 
 interface SiteContent {
@@ -27,21 +29,19 @@ export default function AdminSiteContentPage() {
   const [filter, setFilter] = useState('all');
   const [editingContent, setEditingContent] = useState<SiteContent | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [search, setSearch] = useState('');
 
   const uploadFile = async (file: File) => {
     setUploading(true);
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-      const response = await fetch('/api/upload', { method: 'POST', body: formData });
-      if (!response.ok) throw new Error('Failed to upload file');
-      const data = await response.json();
-      toast.success('Image uploaded successfully!');
+      // Signed direct-to-Cloudinary upload: large originals never pass
+      // through our server, so phone photos up to 20 MB upload reliably.
+      const data = { url: await uploadImage(file) };
+      toast.success('Image uploaded.');
       setEditingContent(prev => prev ? { ...prev, value: data.url } : null);
       return data;
-    } catch (error: any) {
-      console.error('Error uploading file:', error.message);
-      toast.error('Failed to upload image');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to upload image.');
       return null;
     } finally {
       setUploading(false);
@@ -71,26 +71,36 @@ export default function AdminSiteContentPage() {
   const handleSave = async (content: SiteContent) => {
     setSaving(true);
     try {
+      // Array blocks are edited as JSON (or one entry per line) and saved
+      // back as real arrays, never as a flattened string.
+      let value = content.value;
+      if (content.type === 'array' && typeof value === 'string') {
+        try { value = JSON.parse(value); }
+        catch { value = value.split('\n').map((line: string) => line.trim()).filter(Boolean); }
+      }
       const res = await fetch(`/api/admin/site-content/${content._id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ value: content.value }),
+        body: JSON.stringify({ value }),
       });
-      if (res.ok) {
-        fetchContent();
-        setEditingContent(null);
-        toast.success('Content updated successfully!');
-      }
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok || result.success === false) throw new Error(result.error || 'Failed to save content');
+      fetchContent();
+      setEditingContent(null);
+      toast.success('Content updated successfully!');
     } catch (error) {
-      console.error('Error saving content:', error);
-      toast.error('Failed to save content');
+      toast.error(error instanceof Error ? error.message : 'Failed to save content');
     } finally {
       setSaving(false);
     }
   };
 
   const sections = [...new Set(contents.map(c => c.section))];
-  const filteredContents = filter === 'all' ? contents : contents.filter(c => c.section === filter);
+  const sectionContents = filter === 'all' ? contents : contents.filter(c => c.section === filter);
+  const query = search.trim().toLowerCase();
+  const filteredContents = query
+    ? sectionContents.filter(c => `${c.key} ${c.description}`.toLowerCase().includes(query))
+    : sectionContents;
 
   if (status === 'loading' || loading) return <BrandLoader label="Site Content" sublabel="ZIBARASTUDIO" tone="crimson" />;
 
@@ -117,6 +127,15 @@ export default function AdminSiteContentPage() {
             </p>
           </div>
         </div>
+
+        {/* Search */}
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search content keys and descriptions"
+          aria-label="Search site content"
+          className="mb-4 w-full px-4 py-3 border border-zibara-cream/20 bg-zibara-deep text-[11px] font-mono text-zibara-cream placeholder:text-zibara-cream/35 focus:outline-none focus:border-zibara-cream/45"
+        />
 
         {/* Filters */}
         <div className="mb-8 flex gap-2 flex-wrap">
@@ -166,7 +185,7 @@ export default function AdminSiteContentPage() {
                     <div className="aspect-video bg-zibara-deep overflow-hidden flex items-center justify-center">
                       {content.value ? (
                         <img
-                          src={content.value}
+                          src={cloudinaryThumb(content.value, 480)}
                           alt={content.key}
                           className="w-full h-full object-cover"
                         />
@@ -227,9 +246,9 @@ export default function AdminSiteContentPage() {
                   <label className="block text-[9px] font-mono uppercase tracking-[0.35em] text-zibara-cream/55 mb-2">
                     Value
                   </label>
-                  {editingContent.type === 'richtext' || editingContent.type === 'text' ? (
+                  {editingContent.type === 'richtext' || editingContent.type === 'text' || editingContent.type === 'array' ? (
                     <textarea
-                      value={editingContent.value}
+                      value={editingContent.type === 'array' && typeof editingContent.value !== 'string' ? JSON.stringify(editingContent.value, null, 2) : editingContent.value}
                       onChange={(e) => setEditingContent({ ...editingContent, value: e.target.value })}
                       className="w-full px-4 py-3 border border-zibara-cream/35 focus:outline-none focus:ring-2 focus:ring-zibara-gold/50 focus:border-transparent min-h-[150px] text-sm bg-zibara-black/40 text-zibara-cream"
                       placeholder="Enter content..."
@@ -249,7 +268,7 @@ export default function AdminSiteContentPage() {
                           <div className="space-y-3">
                             {editingContent.value && (
                               <div className="relative aspect-video bg-zibara-deep overflow-hidden border border-zibara-cream/25">
-                                <img src={editingContent.value} alt="Preview" className="w-full h-full object-cover" />
+                                <img src={cloudinaryThumb(editingContent.value, 768)} alt="Preview" className="w-full h-full object-cover" />
                                 <div className="absolute inset-0 bg-black/50 opacity-0 hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
                                   <button
                                     type="button"
@@ -297,6 +316,7 @@ export default function AdminSiteContentPage() {
                           </div>
                         )}
                       </ImageUploading>
+                      <p className="text-[9px] font-mono text-zibara-cream/40">{IMAGE_UPLOAD_HINT}</p>
                     </div>
                   ) : (
                     <input

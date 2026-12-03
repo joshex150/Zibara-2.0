@@ -1,88 +1,50 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
+import { isValidObjectId } from 'mongoose';
 import connectDB from '@/lib/mongodb';
 import Collection from '@/models/Collection';
-import '@/models/Product';
+import { requireAdmin } from '@/lib/adminAuth';
+import { ApiError, handleApiError, parseJson, success } from '@/lib/api';
+import { collectionUpdateSchema } from '@/lib/schemas';
+import { revalidateTag } from 'next/cache';
 
-// GET single collection
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+type Context = { params: Promise<{ id: string }> };
+async function validId(context: Context) {
+  const { id } = await context.params;
+  if (!isValidObjectId(id)) throw new ApiError(400, 'Invalid collection identifier.', 'VALIDATION_ERROR');
+  return id;
+}
+const slugify = (value: string) => value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+
+export async function GET(request: NextRequest, context: Context) {
+  const authError = await requireAdmin(request); if (authError) return authError;
   try {
     await connectDB();
-    const { id } = await params;
-    const collection = await Collection.findById(id).populate('productIds');
-    
-    if (!collection) {
-      return NextResponse.json(
-        { success: false, error: 'Collection not found' },
-        { status: 404 }
-      );
-    }
-    
-    return NextResponse.json({ success: true, data: collection });
-  } catch (error: any) {
-    return NextResponse.json(
-      { success: false, error: error.message },
-      { status: 500 }
-    );
-  }
+    const collection = await Collection.findById(await validId(context)).populate('productIds').lean();
+    if (!collection) throw new ApiError(404, 'Collection not found.', 'NOT_FOUND');
+    return success(collection);
+  } catch (error) { return handleApiError(error, 'admin.collections.read_failed'); }
 }
 
-// PUT update collection
-export async function PUT(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function PUT(request: NextRequest, context: Context) {
+  const authError = await requireAdmin(request); if (authError) return authError;
   try {
+    const body = await parseJson(request, collectionUpdateSchema);
+    const update = { ...body, ...(body.slug ? { slug: slugify(body.slug) } : {}), updatedAt: new Date() };
     await connectDB();
-    const { id } = await params;
-    const body = await request.json();
-    
-    const collection = await Collection.findByIdAndUpdate(
-      id,
-      { ...body, updatedAt: new Date() },
-      { new: true, runValidators: true }
-    ).populate('productIds');
-    
-    if (!collection) {
-      return NextResponse.json(
-        { success: false, error: 'Collection not found' },
-        { status: 404 }
-      );
-    }
-    
-    return NextResponse.json({ success: true, data: collection });
-  } catch (error: any) {
-    return NextResponse.json(
-      { success: false, error: error.message },
-      { status: 400 }
-    );
-  }
+    const collection = await Collection.findByIdAndUpdate(await validId(context), { $set: update }, { returnDocument: 'after', runValidators: true }).populate('productIds').lean();
+    if (!collection) throw new ApiError(404, 'Collection not found.', 'NOT_FOUND');
+    revalidateTag('collections', { expire: 0 });
+    return success(collection);
+  } catch (error) { return handleApiError(error, 'admin.collections.update_failed'); }
 }
 
-// DELETE collection
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function DELETE(request: NextRequest, context: Context) {
+  const authError = await requireAdmin(request); if (authError) return authError;
   try {
     await connectDB();
-    const { id } = await params;
-    const collection = await Collection.findByIdAndDelete(id);
-    
-    if (!collection) {
-      return NextResponse.json(
-        { success: false, error: 'Collection not found' },
-        { status: 404 }
-      );
-    }
-    
-    return NextResponse.json({ success: true, data: {} });
-  } catch (error: any) {
-    return NextResponse.json(
-      { success: false, error: error.message },
-      { status: 500 }
-    );
-  }
+    const collection = await Collection.findByIdAndDelete(await validId(context)).lean();
+    if (!collection) throw new ApiError(404, 'Collection not found.', 'NOT_FOUND');
+    revalidateTag('collections', { expire: 0 });
+    return success({ deleted: true });
+  } catch (error) { return handleApiError(error, 'admin.collections.delete_failed'); }
 }

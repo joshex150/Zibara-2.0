@@ -1,17 +1,21 @@
-import { NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import connectDB from '@/lib/mongodb';
 import Product from '@/models/Product';
+import { handleApiError, paginationFrom, success } from '@/lib/api';
 
-// GET all products (public)
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     await connectDB();
-    const products = await Product.find({ inStock: true }).sort({ createdAt: -1 });
-    return NextResponse.json({ success: true, data: products });
-  } catch (error: any) {
-    return NextResponse.json(
-      { success: false, error: error.message },
-      { status: 500 }
-    );
-  }
+    const { page, limit, skip } = paginationFrom(request, { page: 1, limit: 100, max: 200 });
+    const search = request.nextUrl.searchParams.get('q')?.trim().slice(0, 100);
+    const query = search ? { $text: { $search: search } } : {};
+    const [products, total] = await Promise.all([
+      Product.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+      Product.countDocuments(query),
+    ]);
+    return success(products, { headers: {
+      'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
+      'X-Total-Count': String(total), 'X-Page': String(page), 'X-Page-Size': String(limit),
+    } });
+  } catch (error) { return handleApiError(error, 'products.list_failed'); }
 }

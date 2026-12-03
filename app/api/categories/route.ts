@@ -1,18 +1,19 @@
-import { NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import connectDB from '@/lib/mongodb';
 import Category from '@/models/Category';
+import { handleApiError, paginationFrom, success } from '@/lib/api';
 
-// GET all active categories (public)
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     await connectDB();
-    const categories = await Category.find({ isActive: true }).sort({ order: 1, name: 1 });
-    return NextResponse.json({ success: true, data: categories });
-  } catch (error) {
-    console.error('Error fetching categories:', error);
-    return NextResponse.json(
-      { success: false, error: 'Failed to fetch categories' },
-      { status: 500 }
-    );
-  }
+    const { page, limit, skip } = paginationFrom(request, { page: 1, limit: 100, max: 200 });
+    const [categories, total] = await Promise.all([
+      Category.find({ isActive: true }).sort({ order: 1, name: 1 }).skip(skip).limit(limit).lean(),
+      Category.countDocuments({ isActive: true }),
+    ]);
+    return success(categories, { headers: {
+      'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600',
+      'X-Total-Count': String(total), 'X-Page': String(page), 'X-Page-Size': String(limit),
+    } });
+  } catch (error) { return handleApiError(error, 'categories.list_failed'); }
 }

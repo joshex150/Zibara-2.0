@@ -1,12 +1,7 @@
-/**
- * Maps an ISO 3166-1 alpha-2 country code to its primary ISO 4217 currency code.
- *
- * This is used to auto-select a storefront currency from the visitor's country
- * (detected server-side from their IP — see middleware.ts). The resolved currency
- * is only applied if the admin has it active in the database; otherwise the
- * storefront falls back to the first available currency / USD.
- */
-const COUNTRY_TO_CURRENCY: Record<string, string> = {
+// ISO 3166-1 alpha-2 country code to ISO 4217 currency code.
+// The detected currency is still validated against the currencies configured
+// by the store before it is selected.
+const COUNTRY_CURRENCY: Record<string, string> = {
   // North America
   US: 'USD', CA: 'CAD', MX: 'MXN',
   // Eurozone
@@ -40,16 +35,29 @@ const COUNTRY_TO_CURRENCY: Record<string, string> = {
   NI: 'NIO', DO: 'DOP', JM: 'JMD', TT: 'TTD', CU: 'CUP',
 };
 
-/**
- * Resolve a country code to its currency code. Accepts any casing.
- * Returns null when the country is unknown.
- */
-export function countryToCurrency(country?: string | null): string | null {
-  if (!country) return null;
-  const code = country.trim().toUpperCase();
-  if (code.length !== 2) return null;
-  return COUNTRY_TO_CURRENCY[code] ?? null;
+export function getCurrencyForCountry(countryCode?: string | null): string | null {
+  if (!countryCode) return null;
+  const code = countryCode.trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(code)) return null;
+  return COUNTRY_CURRENCY[code] ?? null;
 }
 
-/** Name of the cookie the middleware writes the detected country code into. */
+/** Name of the cookie the proxy writes the edge-detected country code into. */
 export const COUNTRY_COOKIE = 'zibara_country';
+
+/**
+ * The visitor's country from edge-provided geo headers (no permission prompt,
+ * no client GPS). Vercel, Cloudflare and Netlify each expose this on the
+ * request. `x-country` is honoured too so it can be forced in local dev/tests.
+ */
+export function edgeCountry(headers: Headers): string | null {
+  const country =
+    headers.get('x-vercel-ip-country') ||
+    headers.get('cf-ipcountry') ||
+    headers.get('x-nf-client-connection-country') ||
+    headers.get('x-country');
+  if (!country) return null;
+  const code = country.trim().toUpperCase();
+  // Cloudflare uses "XX"/"T1" for unknown / Tor; ignore those.
+  return /^[A-Z]{2}$/.test(code) && code !== 'XX' && code !== 'T1' ? code : null;
+}

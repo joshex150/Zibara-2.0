@@ -1,4 +1,4 @@
-import { MetadataRoute } from 'next';
+import type { MetadataRoute } from 'next';
 import connectDB from '@/lib/mongodb';
 import Product from '@/models/Product';
 import Collection from '@/models/Collection';
@@ -7,7 +7,7 @@ import { SITE_URL } from '@/lib/seo';
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = SITE_URL;
   const now = new Date();
-  
+
   // Static pages
   const staticPages: MetadataRoute.Sitemap = [
     {
@@ -84,11 +84,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
   ];
 
+  // Builds without a database (CI, first deploy) still get the static pages.
+  if (!process.env.MONGODB_URI) return staticPages;
+
   try {
     await connectDB();
 
     // Fetch all products
-    const products = await Product.find({ inStock: true }).select('_id updatedAt').lean();
+    const products = await Product.find().select('_id updatedAt').lean();
     const productPages: MetadataRoute.Sitemap = products.map((product) => ({
       url: `${baseUrl}/product/${product._id}`,
       lastModified: product.updatedAt || new Date(),

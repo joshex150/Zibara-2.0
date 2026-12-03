@@ -18,7 +18,10 @@ import {
   Palette,
   Megaphone,
   Coins,
-  Mail
+  Mail,
+  Settings,
+  HardDrive,
+  BarChart3,
 } from 'lucide-react';
 import BrandLoader from '@/components/BrandLoader';
 
@@ -38,6 +41,7 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
+  const [subscribers, setSubscribers] = useState<number | null>(null);
 
   // Helper function to fetch with retry
   const fetchWithRetry = async (url: string, retries = 3, delay = 1000): Promise<any> => {
@@ -88,12 +92,16 @@ export default function AdminDashboard() {
     
     try {
       // Fetch all APIs with retry logic and handle failures gracefully
-      const [productsResult, ordersResult, messagesResult, customOrdersResult] = await Promise.allSettled([
+      const [productsResult, ordersResult, messagesResult, customOrdersResult, mailResult] = await Promise.allSettled([
         fetchWithRetry('/api/admin/products'),
         fetchWithRetry('/api/admin/orders'),
         fetchWithRetry('/api/admin/messages'),
         fetchWithRetry('/api/admin/custom-orders'),
+        // Loaded with the rest so its card doesn't pop in late, but left out of
+        // the failure count below, so a mail problem can't flag the dashboard.
+        fetchWithRetry('/api/admin/mail/overview', 1),
       ]);
+      setSubscribers(mailResult.status === 'fulfilled' && mailResult.value?.success ? mailResult.value.data.contacts.subscribed : null);
 
       // Extract data from settled promises, with fallback to empty arrays
       // Check if the promise was fulfilled AND the API call was successful
@@ -152,7 +160,7 @@ export default function AdminDashboard() {
       const totalRevenue = Array.isArray(orders)
         ? orders
             .filter((order: any) => order?.paymentStatus === 'paid')
-            .reduce((sum: number, order: any) => sum + (order?.total || 0), 0)
+            .reduce((sum: number, order: any) => sum + (order?.baseTotal ?? (order?.total && order?.exchangeRate ? order.total / order.exchangeRate : order?.total || 0)), 0)
         : 0;
 
       // Calculate monthly revenue (current month)
@@ -165,7 +173,7 @@ export default function AdminDashboard() {
               const orderDate = new Date(order.createdAt);
               return order.paymentStatus === 'paid' && orderDate >= startOfMonth;
             })
-            .reduce((sum: number, order: any) => sum + (order?.total || 0), 0)
+            .reduce((sum: number, order: any) => sum + (order?.baseTotal ?? (order?.total && order?.exchangeRate ? order.total / order.exchangeRate : order?.total || 0)), 0)
         : 0;
 
       // Count unread messages
@@ -285,10 +293,28 @@ export default function AdminDashboard() {
       icon: Coins,
     },
     {
-      title: 'Email Templates',
-      description: 'Edit order receipt emails',
-      href: '/admin/email-templates',
+      title: 'Commerce',
+      description: 'Shipping, express production, payments and coupons',
+      href: '/admin/commerce',
+      icon: Settings,
+    },
+    {
+      title: 'Mail',
+      description: 'Campaigns, newsletter, audience and order emails',
+      href: '/admin/mail',
       icon: Mail,
+    },
+    {
+      title: 'Analytics',
+      description: 'Visitors, sources, products, recordings and ad results',
+      href: '/admin/analytics',
+      icon: BarChart3,
+    },
+    {
+      title: 'Media Cleanup',
+      description: 'Purge unused Cloudinary images',
+      href: '/admin/media',
+      icon: HardDrive,
     },
     {
       title: 'View Site',
@@ -339,7 +365,18 @@ export default function AdminDashboard() {
       value: `$${stats.totalRevenue.toFixed(2)}`,
       icon: DollarSign,
     },
+    {
+      title: 'Subscribers',
+      value: subscribers ?? '—',
+      icon: Mail,
+    },
   ];
+
+  // A card left alone on the last row takes the whole row: two columns on a phone, four on desktop.
+  const lastCardSpan = (index: number) => {
+    if (index !== statCards.length - 1) return '';
+    return [statCards.length % 2 === 1 ? 'col-span-2' : '', statCards.length % 4 === 1 ? 'lg:col-span-4' : 'lg:col-span-1'].join(' ');
+  };
 
   return (
     <div className="min-h-screen bg-zibara-black text-zibara-cream">
@@ -390,8 +427,8 @@ export default function AdminDashboard() {
           <p className="text-[9px] tracking-[0.5em] font-mono text-zibara-cream/55 uppercase mb-6">Overview</p>
         </div>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-zibara-cream/5 border border-zibara-cream/5 mb-14">
-          {statCards.map((stat) => (
-            <div key={stat.title} className="bg-zibara-black p-5 md:p-6 flex flex-col justify-between gap-4">
+          {statCards.map((stat, index) => (
+            <div key={stat.title} data-testid="stat-card" className={`bg-zibara-black p-5 md:p-6 flex flex-col justify-between gap-4 ${lastCardSpan(index)}`}>
               <div className="flex items-start justify-between">
                 <p className="text-[9px] font-mono uppercase tracking-[0.35em] text-zibara-cream/55 leading-relaxed max-w-[120px]">
                   {stat.title}

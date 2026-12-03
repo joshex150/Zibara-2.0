@@ -4,7 +4,8 @@ import React, { useState } from 'react';
 import { useData } from '@/context/DataContext';
 import AnimatedHeading from '@/components/AnimatedHeading';
 import AnimatedText from '@/components/AnimatedText';
-import BrandLoader from '@/components/BrandLoader';
+import PageLoadingState from '@/components/PageLoadingState';
+import { track } from '@/lib/analytics/client/tracker';
 import toast from 'react-hot-toast';
 
 const toastStyle = {
@@ -39,25 +40,27 @@ export default function ContactPage() {
     }
     setSending(true);
     try {
+      // The inbox stores a name, an email and one message, so the subject
+      // travels at the top of the message instead of being dropped.
+      const message = [formData.subject && `Subject: ${formData.subject}`, formData.message].filter(Boolean).join('\n\n');
       const res = await fetch('/api/messages', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({ name: formData.name, email: formData.email, message }),
       });
-      if (res.ok) {
-        toast.success('Message received. We will be in touch.', { style: toastStyle });
-        setFormData({ name: '', email: '', subject: '', message: '' });
-      } else {
-        toast.error('Something went wrong.', { style: toastStyle });
-      }
-    } catch {
-      toast.error('Something went wrong.', { style: toastStyle });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok || !payload.success) throw new Error(payload.error || 'Your message could not be sent.');
+      toast.success('Message received. We will be in touch.', { style: toastStyle });
+      track('contact_message_sent', { location: 'contact page' });
+      setFormData({ name: '', email: '', subject: '', message: '' });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Something went wrong.', { style: toastStyle });
     } finally {
       setSending(false);
     }
   };
 
-  if (siteContentLoading) return <BrandLoader label="Reach Out" sublabel="ZIBARASTUDIO" tone="deep" />;
+  if (siteContentLoading) return <PageLoadingState label="Loading contact" />;
 
   const faqs = [
     {
@@ -147,7 +150,7 @@ export default function ContactPage() {
               <button
                 type="submit"
                 disabled={sending}
-                className="w-full py-4 border border-zibara-cream/35 text-[10px] tracking-[0.4em] uppercase font-mono text-zibara-cream/75 hover:bg-zibara-cream hover:text-zibara-black hover:border-zibara-cream transition-all duration-300 disabled:opacity-40 disabled:cursor-not-allowed"
+                className="w-full py-4 border border-zibara-cream/35 text-[10px] tracking-[0.4em] uppercase font-mono text-zibara-cream/75 hover:bg-zibara-cream hover:text-zibara-black hover:border-zibara-cream transition-[background-color,color,border-color] duration-300 disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 {sending ? 'Sending...' : 'Send Message'}
               </button>

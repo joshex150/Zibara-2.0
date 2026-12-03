@@ -6,7 +6,7 @@
 export interface SiteContentDefault {
   key: string;
   type: 'text' | 'image' | 'richtext' | 'array';
-  value: any;
+  value: unknown;
   section: string;
   description: string;
 }
@@ -92,6 +92,16 @@ export const SITE_CONTENT_DEFAULTS: SiteContentDefault[] = [
     section: 'home',
     description: 'CTA button text on the custom order banner',
   },
+
+
+  // ============ HOME PAGE — EDITORIAL COPY ============
+  { key: 'home_statement_heading', type: 'text', value: 'Afro-futurism built on the architecture of the African woman.', section: 'home', description: 'Brand statement heading below the hero' },
+  { key: 'home_statement_subtext', type: 'text', value: 'Shape over pattern. Form over graphics. Presence over noise.', section: 'home', description: 'Brand statement line below the heading' },
+  { key: 'home_editorial_label', type: 'text', value: 'Season III', section: 'home', description: 'Eyebrow on the editorial split image' },
+  { key: 'home_editorial_title', type: 'text', value: 'Minutes Before\nMidnight', section: 'home', description: 'Title on the editorial split image (new line = line break)' },
+  { key: 'home_editorial_heading', type: 'text', value: 'She looks in the mirror and evaluates.', section: 'home', description: 'Editorial split heading' },
+  { key: 'home_editorial_copy', type: 'richtext', value: 'Is this the version of me I want the world to see tonight? That exact moment — composed, poised, certain — is where ZIBARASTUDIO lives.', section: 'home', description: 'Editorial split paragraph' },
+  { key: 'home_marquee', type: 'text', value: 'ZIBARASTUDIO · AFRO-FUTURISM · LAGOS · ABUJA · LONDON · FOR THE WOMAN WHO ARRIVES COMPOSED · ', section: 'home', description: 'Scrolling marquee line near the bottom of the home page' },
 
   // ============ ABOUT PAGE ============
   {
@@ -266,46 +276,9 @@ export const SITE_CONTENT_DEFAULTS: SiteContentDefault[] = [
 // Earlier iterations provisioned these image keys before they were aligned to
 // the canonical storefront keys. They are removed below only when still empty,
 // so they don't clutter the admin control page as duplicate blank slots.
-const LEGACY_IMAGE_KEYS = [
+export const LEGACY_IMAGE_KEYS = [
   'home_custom_order_bg',
   'home_editorial_image',
   'about_workspace_image',
   'about_editorial_image',
 ];
-
-/**
- * Ensures every canonical content block exists in the database.
- * Inserts any missing keys (non-destructively — existing values are preserved),
- * so newly added blocks such as the hero / custom-order images show up in the
- * admin control page automatically without re-running the seed script.
- */
-export async function ensureSiteContentDefaults(model: {
-  bulkWrite: (ops: any[], options?: any) => Promise<any>;
-  deleteMany?: (filter: any) => Promise<any>;
-}): Promise<void> {
-  const ops = SITE_CONTENT_DEFAULTS.map((item) => ({
-    updateOne: {
-      filter: { key: item.key },
-      update: { $setOnInsert: item },
-      upsert: true,
-    },
-  }));
-
-  if (ops.length > 0) {
-    await model.bulkWrite(ops, { ordered: false });
-  }
-
-  // Drop legacy duplicate image slots, but never one that holds a real upload
-  // (those are still read via the page's fallback until the admin migrates).
-  if (model.deleteMany) {
-    await model.deleteMany({
-      key: { $in: LEGACY_IMAGE_KEYS },
-      $or: [
-        { value: '' },
-        { value: null },
-        { value: { $exists: false } },
-        { value: { $regex: '^zibara://' } },
-      ],
-    });
-  }
-}

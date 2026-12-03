@@ -25,6 +25,8 @@ const loadEnvFile = () => {
 
 async function globalSetup() {
   loadEnvFile();
+  // The same database the test server uses (see playwright.config.ts).
+  process.env.MONGODB_URI = process.env.E2E_MONGODB_URI || 'mongodb://127.0.0.1:27017/zibara_e2e';
 
   if (!process.env.MONGODB_URI) {
     throw new Error('MONGODB_URI is required to run Zibara E2E tests.');

@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useLayoutEffect } from 'react';
+import { useEffect } from 'react';
+import { useIsomorphicLayoutEffect } from '@/lib/useIsomorphicLayoutEffect';
 import { usePathname } from 'next/navigation';
 
 export default function RouteScrollReset() {
@@ -17,7 +18,7 @@ export default function RouteScrollReset() {
     };
   }, []);
 
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (window.location.hash) return;
 
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });

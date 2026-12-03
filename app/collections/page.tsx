@@ -7,6 +7,7 @@ import AnimatedText from '@/components/AnimatedText';
 import ParallaxImage from '@/components/ParallaxImage';
 import ProductImage from '@/components/ProductImage';
 import BrandLoader from '@/components/BrandLoader';
+import Reveal from '@/components/Reveal';
 
 export default function CollectionsPage() {
   const { collections, collectionsLoading } = useData();
@@ -73,10 +74,13 @@ export default function CollectionsPage() {
                     sublabel={`${col.season} ${col.year}`}
                     tone={i === 0 ? 'crimson' : 'deep'}
                     variant="hero"
-                    className="w-full h-full"
+                    className="absolute inset-0 w-full h-full"
+                    imageClassName="group-hover:scale-105 transition-transform duration-700 ease-out"
+                    sizes="100vw"
+                    priority={i === 0}
                     speed={0.15}
                   />
-                  <div className={`absolute inset-0 transition-all duration-500 ${
+                  <div className={`absolute inset-0 ${
                     i === 0
                       ? 'bg-gradient-to-r from-zibara-black/65 to-zibara-black/10 group-hover:from-zibara-black/50'
                       : 'bg-gradient-to-b from-transparent via-zibara-black/20 to-zibara-black/80 group-hover:to-zibara-black/60'
@@ -86,7 +90,7 @@ export default function CollectionsPage() {
                       {col.season} {col.year}
                     </p>
                     <h2
-                      className="font-display font-light text-[clamp(2rem,5vw,5rem)] text-zibara-cream uppercase leading-tight group-hover:translate-x-2 transition-transform duration-400"
+                      className="font-display font-light text-[clamp(2rem,5vw,5rem)] text-zibara-cream uppercase leading-tight group-hover:translate-x-2 transition-transform duration-500"
                       style={{ fontFamily: 'var(--font-cormorant), serif' }}
                     >
                       {col.name}
@@ -109,8 +113,9 @@ export default function CollectionsPage() {
         {/* Grid for remaining collections */}
         {!collectionsLoading && remaining.length > 0 && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2 mt-2 mb-24">
-            {remaining.map((col) => (
-              <Link key={col._id} href={`/collections/${col.slug}`} className="group [view-transition-name:none]">
+            {remaining.map((col, i) => (
+              <Reveal key={col._id} delay={(i % 2) * 90}>
+              <Link href={`/collections/${col.slug}`} className="group block [view-transition-name:none]">
                 <div className="relative overflow-hidden aspect-[4/3]">
                   <ProductImage
                     src={col.coverImage}
@@ -118,9 +123,10 @@ export default function CollectionsPage() {
                     sublabel={`${col.season} ${col.year}`}
                     variant="default"
                     tone={col.coverImage ? "crimson" : "espresso"}
-                    className="w-full h-full group-hover:scale-105 transition-transform duration-700"
+                    sizes="(min-width: 768px) 50vw, 100vw"
+                    className="group-hover:scale-105 transition-transform duration-700"
                   />
-                  <div className="absolute inset-0 bg-zibara-black/30 group-hover:bg-zibara-black/15 transition-all duration-400" />
+                  <div className="absolute inset-0 bg-zibara-black/30 group-hover:bg-zibara-black/15 transition-colors duration-500" />
                 </div>
                 <div className="pt-4 pb-2">
                   <p className="text-[8px] tracking-[0.4em] font-mono text-zibara-cream/60 uppercase mb-1.5">
@@ -141,6 +147,7 @@ export default function CollectionsPage() {
                   </div>
                 </div>
               </Link>
+              </Reveal>
             ))}
           </div>
         )}

@@ -29,6 +29,8 @@ const SiteContentSchema = new Schema({
   },
 });
 
+SiteContentSchema.index({ section: 1, key: 1 });
+
 SiteContentSchema.pre('save', function () {
   this.updatedAt = new Date();
 });

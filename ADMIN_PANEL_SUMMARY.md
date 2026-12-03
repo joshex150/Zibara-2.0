@@ -2,7 +2,7 @@
 
 ## ✅ What's Been Created
 
-I've successfully created a complete admin panel for ZIBARASTUDIO with MongoDB integration. Here's everything that's been implemented:
+I've successfully created a complete admin panel for zibara.store with MongoDB integration. Here's everything that's been implemented:
 
 ### 1. Database & Backend
 
@@ -21,11 +21,21 @@ I've successfully created a complete admin panel for ZIBARASTUDIO with MongoDB i
   - DELETE `/api/admin/products/[id]` - Delete product
 
 - **Orders API** - Order management
-  - GET `/api/admin/orders` - List all orders
-  - POST `/api/admin/orders` - Create order
+  - GET `/api/admin/orders` - List orders (add `?archived=1` for the archived ones)
+  - POST `/api/admin/orders` - Disabled; orders must originate from a server-priced checkout
   - GET `/api/admin/orders/[id]` - Get order details
-  - PUT `/api/admin/orders/[id]` - Update order status
-  - DELETE `/api/admin/orders/[id]` - Delete order
+  - PUT `/api/admin/orders/[id]` - Update order status, notes, or `archived`
+  - DELETE `/api/admin/orders/[id]` - Delete an unpaid order (see below)
+  - POST `/api/admin/orders/reconcile` - Re-verify unpaid orders against the payment gateways
+
+  **Removing orders safely.** A paid or refunded order is the record of a real
+  transaction and is never deleted — it can only be **archived**, which takes it
+  off the working list and is reversible. Unpaid orders can be deleted, but only
+  after the gateway confirms no money arrived: the delete re-verifies the order
+  first, settles it instead of deleting if the payment did go through, and
+  refuses outright if the gateway cannot be reached. Deleting also releases the
+  order's coupon reservation, which would otherwise silently consume the
+  coupon's usage limit forever.
 
 - **Site Content API** - Content management
   - GET `/api/admin/site-content` - List all content
@@ -101,10 +111,10 @@ I've successfully created a complete admin panel for ZIBARASTUDIO with MongoDB i
 
 ### 3. Utility Scripts
 
-#### Database Seeding (`/scripts/seed-storefront.ts`)
-- Seeds the storefront with sample products, collections, categories, site content, popup data, and size guides
-- Supports reseeding without leaving stale content behind
-- Keeps admin creation separate via `npm run seed-admin`
+#### Database Seeding (`/scripts/seed-products.ts`)
+- Seeds database with sample products
+- Creates initial admin user
+- Interactive prompts for admin credentials
 - Handles existing data gracefully
 
 Run with:
@@ -170,8 +180,9 @@ MONGODB_URI=mongodb://localhost:27017/zibara
 NEXTAUTH_URL=http://localhost:3000
 NEXTAUTH_SECRET=run_openssl_rand_-base64_32_to_generate
 
-NEXT_PUBLIC_FLUTTERWAVE_PUBLIC_KEY=your-key
-NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY=your-key
+FLUTTERWAVE_SECRET_KEY=FLWSECK-your-secret-key
+FLUTTERWAVE_SECRET_HASH=your-webhook-hash
+PAYSTACK_SECRET_KEY=sk_test_your-secret-key
 ```
 
 ### Step 3: Seed Database
@@ -183,8 +194,8 @@ npm run seed-db
 This will:
 1. Connect to MongoDB
 2. Create sample products
-3. Seed collections, site content, popup, and size guide
-4. Run `npm run seed-admin` to create your admin user
+3. Prompt you to create admin user
+4. Set everything up
 
 ### Step 4: Start Development Server
 

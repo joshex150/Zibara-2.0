@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Plus, Edit2, Trash2, ArrowLeft, Eye, Calendar } from 'lucide-react';
 import BrandLoader from '@/components/BrandLoader';
+import { cloudinaryThumb } from '@/lib/cloudinaryUrl';
 import toast from 'react-hot-toast';
 
 interface Collection {
@@ -129,7 +130,7 @@ export default function AdminCollectionsPage() {
               <div key={collection._id} className="bg-zibara-black flex flex-col">
                 <div className="relative aspect-[16/10] bg-zibara-deep">
                   <img
-                    src={collection.coverImage || '/placeholder.png'}
+                    src={cloudinaryThumb(collection.coverImage || '/placeholder.png', 640)}
                     alt={collection.name}
                     className="w-full h-full object-cover"
                   />

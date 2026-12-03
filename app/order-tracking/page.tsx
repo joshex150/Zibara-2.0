@@ -1,10 +1,9 @@
 'use client';
 
-import React, { Suspense, useEffect, useState } from 'react';
-import Link from 'next/link';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import { Link } from 'next-view-transitions';
 import { useSearchParams } from 'next/navigation';
 import ProductImage from '@/components/ProductImage';
-import BrandLoader from '@/components/BrandLoader';
 
 type TrackedOrder = {
   orderNumber: string;
@@ -29,7 +28,21 @@ type TrackedOrder = {
     image: string;
   }>;
   total: number;
+  tracking?: { carrier?: string; number?: string; url?: string };
 };
+
+// The query string only exists in the browser. Reading it in a small
+// suspended child keeps the page itself static: the form renders at once
+// instead of a loader standing in for it until hydration.
+function TrackingQuery({ onChange }: { onChange: (orderNumber: string, email: string) => void }) {
+  const searchParams = useSearchParams();
+  const queryOrderNumber = searchParams.get('orderNumber') || '';
+  const queryEmail = searchParams.get('email') || '';
+  useEffect(() => {
+    if (queryOrderNumber || queryEmail) onChange(queryOrderNumber, queryEmail);
+  }, [onChange, queryEmail, queryOrderNumber]);
+  return null;
+}
 
 function OrderTrackingContent() {
   const [orderNumber, setOrderNumber] = useState('');
@@ -37,14 +50,10 @@ function OrderTrackingContent() {
   const [order, setOrder] = useState<TrackedOrder | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const searchParams = useSearchParams();
-
-  useEffect(() => {
-    const queryOrderNumber = searchParams.get('orderNumber');
-    const queryEmail = searchParams.get('email');
+  const applyQuery = useCallback((queryOrderNumber: string, queryEmail: string) => {
     if (queryOrderNumber) setOrderNumber(queryOrderNumber);
     if (queryEmail) setEmail(queryEmail);
-  }, [searchParams]);
+  }, []);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -73,7 +82,10 @@ function OrderTrackingContent() {
   };
 
   return (
-    <div className="min-h-screen bg-zibara-black text-zibara-cream pt-24 md:pt-28">
+    <div className="min-h-screen bg-zibara-black text-zibara-cream pt-24 md:pt-28" data-analytics-mask>
+      <Suspense fallback={null}>
+        <TrackingQuery onChange={applyQuery} />
+      </Suspense>
       <div className="max-w-[900px] mx-auto px-4 md:px-8 pb-16">
 
         <div className="mb-12 border-b border-zibara-cream/5 pb-8 text-center">
@@ -97,7 +109,7 @@ function OrderTrackingContent() {
                 value={orderNumber}
                 onChange={(event) => setOrderNumber(event.target.value)}
                 className="w-full px-0 py-3 bg-transparent border-b border-zibara-cream/40 text-zibara-cream text-[11px] font-mono placeholder:text-zibara-cream/40 focus:outline-none focus:border-zibara-cream/70 transition-colors"
-                placeholder="CRL-XXXX-XXX"
+                placeholder="ORDER NUMBER"
                 required
               />
             </div>
@@ -110,7 +122,7 @@ function OrderTrackingContent() {
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 className="w-full px-0 py-3 bg-transparent border-b border-zibara-cream/40 text-zibara-cream text-[11px] font-mono placeholder:text-zibara-cream/40 focus:outline-none focus:border-zibara-cream/70 transition-colors"
-                placeholder="studio@zibara.store"
+                placeholder="you@example.com"
                 required
               />
             </div>
@@ -125,7 +137,7 @@ function OrderTrackingContent() {
           <button
             type="submit"
             disabled={loading}
-            className="mt-8 w-full py-4 border border-zibara-cream/35 text-[10px] uppercase tracking-[0.4em] font-mono text-zibara-cream/80 hover:bg-zibara-cream hover:text-zibara-black hover:border-zibara-cream transition-all duration-300 disabled:opacity-40"
+            className="mt-8 w-full py-4 border border-zibara-cream/35 text-[10px] uppercase tracking-[0.4em] font-mono text-zibara-cream/80 hover:bg-zibara-cream hover:text-zibara-black hover:border-zibara-cream transition-[background-color,color,border-color] duration-300 disabled:opacity-40"
           >
             {loading ? 'Checking...' : 'Track Order'}
           </button>
@@ -144,17 +156,29 @@ function OrderTrackingContent() {
               Payment: <span className="text-zibara-cream/80">{order.paymentStatus}</span>
             </p>
 
+            {(order.tracking?.carrier || order.tracking?.number || order.tracking?.url) && (
+              <div className="mb-8 -mt-4 space-y-1 text-[10px] font-mono text-zibara-cream/65">
+                {order.tracking.carrier && <p>Carrier: <span className="text-zibara-cream/85">{order.tracking.carrier}</span></p>}
+                {order.tracking.number && <p>Tracking number: <span className="text-zibara-cream/85">{order.tracking.number}</span></p>}
+                {order.tracking.url && /^https?:\/\//i.test(order.tracking.url) && (
+                  <a href={order.tracking.url} target="_blank" rel="noopener noreferrer" className="inline-block pt-1 uppercase tracking-[0.3em] text-zibara-cream/80 underline underline-offset-4 hover:text-zibara-cream">
+                    Follow your parcel →
+                  </a>
+                )}
+              </div>
+            )}
+
             <div className="space-y-4">
               {order.items.map((item) => (
                 <div key={`${item.id}-${item.size}-${item.color ?? 'default'}`} className="flex gap-4">
-                  <div className="w-16 aspect-[3/4] bg-zibara-espresso overflow-hidden flex-shrink-0">
+                  <div className="relative w-16 aspect-[3/4] bg-zibara-espresso overflow-hidden flex-shrink-0">
                     <ProductImage
                       src={item.image}
                       name={item.name}
                       sublabel={item.color || item.size || 'TRACKED ITEM'}
                       variant="compact"
                       tone="olive"
-                      className="w-full h-full"
+                      sizes="64px"
                     />
                   </div>
                   <div className="pt-1">
@@ -184,14 +208,6 @@ function OrderTrackingContent() {
   );
 }
 
-function LoadingFallback() {
-  return <BrandLoader label="Order Tracking" sublabel="ZIBARASTUDIO" tone="deep" />;
-}
-
 export default function OrderTrackingPage() {
-  return (
-    <Suspense fallback={<LoadingFallback />}>
-      <OrderTrackingContent />
-    </Suspense>
-  );
+  return <OrderTrackingContent />;
 }

@@ -7,6 +7,8 @@ import Link from 'next/link';
 import { ArrowLeft, Plus, Edit2, Trash2, FolderOpen, GripVertical, Eye, EyeOff, Upload } from 'lucide-react';
 import BrandLoader from '@/components/BrandLoader';
 import toast from 'react-hot-toast';
+import { uploadImage, IMAGE_UPLOAD_HINT } from '@/lib/clientUpload';
+import { cloudinaryThumb } from '@/lib/cloudinaryUrl';
 import ImageUploading from 'react-images-uploading';
 
 interface Category {
@@ -42,17 +44,14 @@ export default function AdminCategoriesPage() {
   const uploadFile = async (file: File) => {
     setUploading(true);
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-      const response = await fetch('/api/upload', { method: 'POST', body: formData });
-      if (!response.ok) throw new Error('Failed to upload file');
-      const data = await response.json();
-      toast.success('Image uploaded successfully!');
+      // Signed direct-to-Cloudinary upload: large originals never pass
+      // through our server, so phone photos up to 20 MB upload reliably.
+      const data = { url: await uploadImage(file) };
+      toast.success('Image uploaded.');
       setForm(prev => ({ ...prev, image: data.url }));
       return data;
-    } catch (error: any) {
-      console.error('Error uploading file:', error.message);
-      toast.error('Failed to upload image');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to upload image.');
       return null;
     } finally {
       setUploading(false);
@@ -246,7 +245,7 @@ export default function AdminCategoriesPage() {
 
                   {category.image ? (
                     <img
-                      src={category.image}
+                      src={cloudinaryThumb(category.image, 160)}
                       alt={category.name}
                       className="w-12 h-12 object-cover shrink-0"
                     />
@@ -384,7 +383,7 @@ export default function AdminCategoriesPage() {
                     <div className="space-y-2">
                       {form.image && (
                         <div className="relative w-32 h-32 overflow-hidden border border-zibara-cream/25">
-                          <img src={form.image} alt="Preview" className="w-full h-full object-cover" />
+                          <img src={cloudinaryThumb(form.image, 320)} alt="Preview" className="w-full h-full object-cover" />
                           <div className="absolute inset-0 bg-black/50 opacity-0 hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
                             <button
                               type="button"
@@ -420,6 +419,7 @@ export default function AdminCategoriesPage() {
                     </div>
                   )}
                 </ImageUploading>
+                <p className="mt-2 text-[9px] font-mono text-zibara-cream/40">{IMAGE_UPLOAD_HINT}</p>
               </div>
 
               <div>

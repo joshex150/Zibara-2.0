@@ -1,33 +1,60 @@
-import nodemailer from 'nodemailer';
-import type { Transporter } from 'nodemailer';
-import { appendFile, mkdir } from 'fs/promises';
-import path from 'path';
+import { formatMoney } from '@/lib/money';
+import { escapeHtml, interpolateText, sanitizeHeaderValue } from '@/lib/mail/render/interpolate';
+import { MAIL_COLORS, mailLabel, renderMailLayout } from '@/lib/mail/render/layout';
+import { renderOrderMail, type OrderMailData } from '@/lib/mail/render/order';
 
 export type OrderReceiptItem = {
   name: string;
   quantity: number;
   price: number;
+  discount?: number;
   size?: string;
   color?: string;
 };
 
-export type OrderReceipt = {
+export type OrderReceipt = OrderMailData & {
+  subtotal?: number;
+  productDiscount?: number;
+  couponDiscount?: number;
+  expressFee?: number;
+  shipping?: number;
+};
+
+export type OrderAlert = {
   orderNumber: string;
   customer: {
     firstName: string;
     lastName: string;
     email: string;
+    phone?: string;
+    instagram?: string;
+    address?: string;
+    city?: string;
+    state?: string;
+    country?: string;
+    zipCode?: string;
   };
   items: OrderReceiptItem[];
   total: number;
+  currency: string;
+  currencyDigits?: number;
+  couponCode?: string;
+  express?: boolean;
   paymentMethod?: string;
+  createdAt?: Date | string;
 };
 
 export type EmailTemplateData = {
   subject: string;
   intro: string;
   footer: string;
+  heading?: string;
+  preheader?: string;
 };
+
+// Every paid order also alerts the shop owner. Defaults to the studio inbox
+// but stays overridable so the destination isn't pinned in code.
+export const ownerAlertAddress = () => process.env.OWNER_ALERT_EMAIL?.trim() || 'studio@zibara.store';
 
 export const DEFAULT_EMAIL_TEMPLATE: EmailTemplateData = {
   subject: 'Your ZIBARASTUDIO order — {{orderNumber}}',
@@ -37,251 +64,115 @@ export const DEFAULT_EMAIL_TEMPLATE: EmailTemplateData = {
     'Questions? Reply to this email or visit zibara.store/contact — we respond within 24 hours.',
 };
 
-let cachedTransporter: Transporter | null = null;
-
-const getTransporter = () => {
-  if (cachedTransporter) return cachedTransporter;
-
-  const host = process.env.SMTP_HOST;
-  const port = process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : undefined;
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASS;
-
-  if (!host || !port || !user || !pass) return null;
-
-  cachedTransporter = nodemailer.createTransport({
-    host,
-    port,
-    secure: port === 465,
-    auth: { user, pass },
-  });
-
-  return cachedTransporter;
-};
-
-const formatCurrency = (amount: number) =>
-  `$${Number(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-
-const isE2ETestMode = () =>
-  process.env.E2E_TEST_MODE === '1' && process.env.NODE_ENV !== 'production';
-
-const interpolate = (template: string, vars: Record<string, string>) =>
-  template.replace(/\{\{(\w+)\}\}/g, (_, key) => vars[key] ?? '');
-
 export const buildOrderReceiptHtml = (
   order: OrderReceipt,
   tpl: EmailTemplateData = DEFAULT_EMAIL_TEMPLATE,
-): { subject: string; html: string; text: string } => {
-  const vars: Record<string, string> = {
-    orderNumber: order.orderNumber,
-    firstName: order.customer.firstName,
-    lastName: order.customer.lastName,
-    email: order.customer.email,
-    total: formatCurrency(order.total),
-    paymentMethod: order.paymentMethod ?? '',
-  };
+): { subject: string; html: string; text: string } => renderOrderMail(order, {
+  subject: tpl.subject,
+  preheader: tpl.preheader ?? 'Your order is confirmed and the studio is preparing it.',
+  heading: tpl.heading ?? 'Order\nConfirmed',
+  body: tpl.intro,
+  footer: tpl.footer,
+}, { totalLabel: 'Total Paid', showPayment: true });
 
-  const subject = interpolate(tpl.subject, vars);
-  const intro = interpolate(tpl.intro, vars);
-  const footer = interpolate(tpl.footer, vars);
+export const DEFAULT_ALERT_SUBJECT = 'New order {{orderNumber}} — {{total}}';
+
+// Owner-facing new-order alert. Unlike the customer receipt this carries the
+// buyer's contact details and shipping address so the order can be actioned.
+export const buildOrderAlertHtml = (
+  order: OrderAlert,
+  subjectTemplate: string = DEFAULT_ALERT_SUBJECT,
+): { subject: string; html: string; text: string } => {
+  const { ink, body, hairline, rule } = MAIL_COLORS;
+  const formatCurrency = (amount: number) => `${formatMoney(amount, order.currency, order.currencyDigits)} ${order.currency}`;
+  const fullName = `${order.customer.firstName} ${order.customer.lastName}`.trim();
+  const subject = sanitizeHeaderValue(interpolateText(subjectTemplate, { orderNumber: order.orderNumber, total: formatCurrency(order.total), firstName: order.customer.firstName, lastName: order.customer.lastName }));
+  const placedAt = order.createdAt ? new Date(order.createdAt) : new Date();
+  const addressLines = [
+    order.customer.address,
+    [order.customer.city, order.customer.state].filter(Boolean).join(', '),
+    [order.customer.country, order.customer.zipCode].filter(Boolean).join(' '),
+  ].map((line) => String(line ?? '').trim()).filter(Boolean);
+
+  const detailRow = (label: string, value: string) => `
+    <tr>
+      <td style="padding:6px 0;font-family:monospace;font-size:10px;letter-spacing:0.12em;text-transform:uppercase;color:rgba(239,239,201,0.55);white-space:nowrap;vertical-align:top;">${escapeHtml(label)}</td>
+      <td style="padding:6px 0 6px 20px;font-family:monospace;font-size:12px;color:${body};">${value}</td>
+    </tr>`;
 
   const itemRows = order.items
     .map((item) => {
-      const meta = [item.size ? `Size: ${item.size}` : '', item.color ? `Color: ${item.color}` : '']
+      const meta = [item.size ? `Size: ${escapeHtml(item.size)}` : '', item.color ? `Color: ${escapeHtml(item.color)}` : '']
         .filter(Boolean)
         .join(' &nbsp;·&nbsp; ');
       return `
         <tr>
-          <td style="padding:20px 0;border-bottom:1px solid rgba(3,3,3,0.12);">
-            <p style="margin:0 0 4px 0;font-family:monospace;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#030303;">${item.name}</p>
-            ${meta ? `<p style="margin:0 0 4px 0;font-family:monospace;font-size:10px;color:#1a1a0f;">${meta}</p>` : ''}
-            <p style="margin:0;font-family:monospace;font-size:10px;color:#1a1a0f;">Qty: ${item.quantity} &nbsp;·&nbsp; ${formatCurrency(item.price * item.quantity)}</p>
+          <td style="padding:14px 0;border-bottom:1px solid ${hairline};">
+            <p style="margin:0 0 4px 0;font-family:monospace;font-size:11px;letter-spacing:0.1em;text-transform:uppercase;color:${ink};">${escapeHtml(item.name)}</p>
+            ${meta ? `<p style="margin:0 0 4px 0;font-family:monospace;font-size:10px;color:${body};">${meta}</p>` : ''}
+            <p style="margin:0;font-family:monospace;font-size:10px;color:${body};">Qty: ${escapeHtml(item.quantity)} &nbsp;·&nbsp; ${escapeHtml(formatCurrency(item.price * item.quantity))}</p>
           </td>
         </tr>`;
     })
     .join('');
 
-  const itemTextLines = order.items
-    .map((item) => {
-      const meta = [item.size && `Size: ${item.size}`, item.color && `Color: ${item.color}`]
-        .filter(Boolean)
-        .join(' · ');
-      return `${item.name} × ${item.quantity}${meta ? ` (${meta})` : ''} — ${formatCurrency(item.price * item.quantity)}`;
-    })
-    .join('\n');
+  const contactValue = (value: string) => `<a href="mailto:${escapeHtml(value)}" style="color:${ink};">${escapeHtml(value)}</a>`;
+  const phoneValue = order.customer.phone ? `<a href="tel:${escapeHtml(order.customer.phone)}" style="color:${ink};">${escapeHtml(order.customer.phone)}</a>` : '—';
+  const instagram = order.customer.instagram;
+  const instagramValue = instagram ? `<a href="https://www.instagram.com/${encodeURIComponent(instagram)}/" style="color:${ink};">@${escapeHtml(instagram)}</a>` : '';
+
+  const html = renderMailLayout({
+    subject,
+    eyebrow: 'ADMIN ALERT',
+    headingHtml: 'New Paid<br/>Order',
+    contentHtml: `
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+        ${detailRow('Order', escapeHtml(order.orderNumber))}
+        ${detailRow('Placed', escapeHtml(placedAt.toISOString().replace('T', ' ').slice(0, 16) + ' UTC'))}
+        ${detailRow('Customer', escapeHtml(fullName))}
+        ${detailRow('Email', contactValue(order.customer.email))}
+        ${detailRow('Phone', phoneValue)}
+        ${instagramValue ? detailRow('Instagram', instagramValue) : ''}
+        ${addressLines.length ? detailRow('Ship to', addressLines.map(escapeHtml).join('<br/>')) : ''}
+        ${order.couponCode ? detailRow('Coupon', escapeHtml(order.couponCode)) : ''}
+        ${order.express ? detailRow('Express', 'Yes — expedited production requested') : ''}
+        ${order.paymentMethod ? detailRow('Payment', escapeHtml(order.paymentMethod)) : ''}
+      </table>
+      ${mailLabel('Items')}
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${itemRows}</table>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:20px 0 48px;border-top:1px solid ${rule};">
+        <tr>
+          <td style="padding:20px 0 0;font-family:monospace;font-size:10px;letter-spacing:0.3em;text-transform:uppercase;color:rgba(239,239,201,0.5);">Total Paid</td>
+          <td align="right" style="padding:20px 0 0;font-family:monospace;font-size:15px;color:${ink};">${escapeHtml(formatCurrency(order.total))}</td>
+        </tr>
+      </table>`,
+    footerHtml: 'Manage this order in the admin dashboard.',
+  });
 
   const text = [
-    `ZIBARASTUDIO`,
+    `ZIBARASTUDIO — NEW PAID ORDER`,
     ``,
-    `Hi ${order.customer.firstName},`,
-    ``,
-    intro,
-    ``,
-    `ORDER: ${order.orderNumber}`,
-    ``,
-    itemTextLines,
-    ``,
-    `Total: ${formatCurrency(order.total)}`,
+    `Order: ${order.orderNumber}`,
+    `Placed: ${placedAt.toISOString().replace('T', ' ').slice(0, 16)} UTC`,
+    `Customer: ${fullName}`,
+    `Email: ${order.customer.email}`,
+    `Phone: ${order.customer.phone || '—'}`,
+    instagram ? `Instagram: @${instagram}` : '',
+    addressLines.length ? `Ship to: ${addressLines.join(', ')}` : '',
+    order.couponCode ? `Coupon: ${order.couponCode}` : '',
+    order.express ? `Express: Yes` : '',
     order.paymentMethod ? `Payment: ${order.paymentMethod}` : '',
     ``,
-    footer,
+    `Items:`,
+    ...order.items.map((item) => {
+      const meta = [item.size && `Size: ${item.size}`, item.color && `Color: ${item.color}`].filter(Boolean).join(' · ');
+      return `  - ${item.name} × ${item.quantity}${meta ? ` (${meta})` : ''} — ${formatCurrency(item.price * item.quantity)}`;
+    }),
     ``,
-    `ZIBARASTUDIO`,
+    `Total Paid: ${formatCurrency(order.total)}`,
   ]
-    .filter((l) => l !== undefined)
+    .filter((line) => line !== '')
     .join('\n');
 
-  const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
-  <meta name="color-scheme" content="dark"/>
-  <title>${subject}</title>
-</head>
-<body style="margin:0;padding:0;background:#f5f4ee;color:#030303;-webkit-text-size-adjust:100%;mso-line-height-rule:exactly;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f5f4ee;min-height:100vh;">
-    <tr>
-      <td style="padding:0;">
-
-        <!-- TOP BAR — dark accent strip -->
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-          <tr>
-            <td style="padding:40px 56px 36px;background:#030303;">
-              <p style="margin:0;font-family:monospace;font-size:9px;letter-spacing:0.45em;text-transform:uppercase;color:#EFEFC9;">ZIBARASTUDIO</p>
-            </td>
-          </tr>
-        </table>
-
-        <!-- MAIN CONTENT -->
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-          <tr>
-            <td style="padding:64px 56px 0;">
-
-              <!-- Heading -->
-              <h1 style="margin:0 0 8px 0;font-family:Georgia,'Times New Roman',serif;font-weight:300;font-size:42px;letter-spacing:0.28em;text-transform:uppercase;color:#030303;line-height:1.1;">Order<br/>Confirmed</h1>
-              <p style="margin:0 0 48px 0;font-family:monospace;font-size:10px;letter-spacing:0.35em;text-transform:uppercase;color:rgba(3,3,3,0.5);">Hi ${order.customer.firstName} — ${order.orderNumber}</p>
-
-              <!-- Intro -->
-              <p style="margin:0 0 56px 0;font-family:monospace;font-size:12px;line-height:1.85;color:#1a1a0f;max-width:560px;">${intro}</p>
-
-              <!-- Divider -->
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                <tr><td style="border-top:1px solid rgba(3,3,3,0.15);padding-bottom:0;font-size:0;">&nbsp;</td></tr>
-              </table>
-
-              <!-- Section label -->
-              <p style="margin:32px 0 0;font-family:monospace;font-size:9px;letter-spacing:0.5em;text-transform:uppercase;color:rgba(3,3,3,0.4);">Order Details</p>
-
-              <!-- Items -->
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:0;">
-                ${itemRows}
-              </table>
-
-              <!-- Total -->
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:32px;border-top:1px solid rgba(3,3,3,0.15);">
-                <tr>
-                  <td style="padding:24px 0;">
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                      <tr>
-                        <td style="font-family:monospace;font-size:10px;letter-spacing:0.3em;text-transform:uppercase;color:rgba(3,3,3,0.5);">Total Paid</td>
-                        <td align="right" style="font-family:monospace;font-size:15px;color:#030303;">${formatCurrency(order.total)}</td>
-                      </tr>
-                      ${order.paymentMethod ? `<tr><td colspan="2" style="padding-top:6px;font-family:monospace;font-size:9px;letter-spacing:0.3em;text-transform:uppercase;color:rgba(3,3,3,0.4);">Via ${order.paymentMethod}</td></tr>` : ''}
-                    </table>
-                  </td>
-                </tr>
-              </table>
-
-            </td>
-          </tr>
-        </table>
-
-        <!-- FOOTER — dark accent strip -->
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:80px;">
-          <tr>
-            <td style="padding:40px 56px 56px;background:#030303;">
-              <p style="margin:0 0 32px 0;font-family:monospace;font-size:11px;line-height:1.8;color:#EFEFC9;max-width:480px;">${footer}</p>
-              <p style="margin:0;font-family:monospace;font-size:9px;letter-spacing:0.45em;text-transform:uppercase;color:rgba(239,239,201,0.45);">ZIBARASTUDIO &nbsp;·&nbsp; AFRO-FUTURIST LUXURY</p>
-            </td>
-          </tr>
-        </table>
-
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
-
   return { subject, html, text };
-};
-
-export const loadEmailTemplate = async (): Promise<EmailTemplateData> => {
-  try {
-    const connectDB = (await import('@/lib/mongodb')).default;
-    const SiteContent = (await import('@/models/SiteContent')).default;
-    await connectDB();
-    const docs = await SiteContent.find({
-      key: { $in: ['email_order_subject', 'email_order_intro', 'email_order_footer'] },
-    }).lean();
-    const tpl: EmailTemplateData = { ...DEFAULT_EMAIL_TEMPLATE };
-    for (const doc of docs as Array<{ key: string; value: unknown }>) {
-      if (doc.key === 'email_order_subject') tpl.subject = doc.value as string;
-      if (doc.key === 'email_order_intro') tpl.intro = doc.value as string;
-      if (doc.key === 'email_order_footer') tpl.footer = doc.value as string;
-    }
-    return tpl;
-  } catch {
-    return { ...DEFAULT_EMAIL_TEMPLATE };
-  }
-};
-
-export const sendOrderReceipt = async (order: OrderReceipt, tpl?: EmailTemplateData) => {
-  // Fetch live template from DB if not supplied by caller
-  const resolvedTpl = tpl ?? (await loadEmailTemplate());
-  const { subject, html, text } = buildOrderReceiptHtml(order, resolvedTpl);
-
-  if (isE2ETestMode()) {
-    const artifactDir = process.env.E2E_ARTIFACT_DIR ?? path.join(process.cwd(), '.test-artifacts');
-    await mkdir(artifactDir, { recursive: true });
-    await appendFile(
-      path.join(artifactDir, 'emails.jsonl'),
-      `${JSON.stringify({ to: order.customer.email, subject, text, orderNumber: order.orderNumber, total: order.total })}\n`,
-      'utf8',
-    );
-    return { captured: true };
-  }
-
-  const transporter = getTransporter();
-  const from = process.env.SMTP_FROM;
-
-  if (!transporter || !from) {
-    const missing = [
-      !process.env.SMTP_HOST && 'SMTP_HOST',
-      !process.env.SMTP_PORT && 'SMTP_PORT',
-      !process.env.SMTP_USER && 'SMTP_USER',
-      !process.env.SMTP_PASS && 'SMTP_PASS',
-      !from && 'SMTP_FROM',
-    ].filter(Boolean);
-    console.warn(
-      `[email] order receipt for ${order.orderNumber} skipped — SMTP not configured (missing: ${missing.join(', ') || 'unknown'})`,
-    );
-    return { skipped: true, reason: 'smtp-not-configured', missing };
-  }
-
-  let lastError: unknown;
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    try {
-      await transporter.sendMail({ from, to: order.customer.email, subject, text, html });
-      return { sent: true };
-    } catch (err) {
-      lastError = err;
-      console.error(
-        `[email] order receipt for ${order.orderNumber} send attempt ${attempt}/2 failed:`,
-        err instanceof Error ? err.message : err,
-      );
-      if (attempt < 2) await new Promise((r) => setTimeout(r, 1000));
-    }
-  }
-  throw lastError;
 };

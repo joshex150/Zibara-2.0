@@ -6,7 +6,8 @@ import { Link } from 'next-view-transitions';
 import AnimatedHeading from '@/components/AnimatedHeading';
 import AnimatedText from '@/components/AnimatedText';
 import ParallaxImage from '@/components/ParallaxImage';
-import BrandLoader from '@/components/BrandLoader';
+import ParallaxHero from '@/components/ParallaxHero';
+import PageLoadingState from '@/components/PageLoadingState';
 
 export default function AboutPage() {
   const { getContentValue, siteContentLoading } = useData();
@@ -29,23 +30,24 @@ export default function AboutPage() {
     return '';
   };
 
-  if (siteContentLoading) return <BrandLoader label="About" sublabel="ZIBARASTUDIO" tone="deep" />;
+  if (siteContentLoading) return <PageLoadingState label="Loading the studio" />;
 
   return (
     <div className="min-h-screen bg-zibara-black text-zibara-cream">
 
       {/* Hero */}
       <section className="relative w-full h-screen overflow-hidden">
-        <ParallaxImage
+        <ParallaxHero
           src={pickImage('about_hero_image')}
           alt="ZIBARASTUDIO — About"
           sublabel="THE STUDIO"
           tone="deep"
           variant="hero"
           className="absolute inset-0 w-full h-full"
+          sizes="100vw"
           speed={0.25}
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-zibara-black/40 via-zibara-black/10 to-zibara-black" />
+        <div className="absolute inset-0 bg-gradient-to-b from-zibara-black/40 via-zibara-black/10 to-zibara-black pointer-events-none" />
 
         <div className="absolute bottom-12 left-6 md:left-12 right-6 md:right-auto max-w-[min(90vw,720px)]">
           <AnimatedHeading
@@ -81,7 +83,8 @@ export default function AboutPage() {
               sublabel="WORKSPACE"
               tone="espresso"
               variant="default"
-              className="w-full h-full"
+              className="absolute inset-0"
+              sizes="(min-width: 768px) 50vw, 100vw"
               speed={0.18}
             />
           </div>
@@ -166,7 +169,8 @@ export default function AboutPage() {
           sublabel="EDITORIAL"
           tone="crimson"
           variant="hero"
-          className="w-full h-full"
+          className="absolute inset-0"
+          sizes="100vw"
           speed={0.2}
         />
         <div className="absolute inset-0 bg-zibara-black/40 flex items-center justify-center">
@@ -193,7 +197,7 @@ export default function AboutPage() {
         <div className="flex flex-col sm:flex-row gap-4 mt-4">
           <Link
             href="/shop"
-            className="px-10 py-4 border border-zibara-cream/35 text-[10px] tracking-[0.4em] font-mono text-zibara-cream/80 uppercase hover:bg-zibara-cream hover:text-zibara-black transition-all duration-300"
+            className="px-10 py-4 border border-zibara-cream/35 text-[10px] tracking-[0.4em] font-mono text-zibara-cream/80 uppercase hover:bg-zibara-cream hover:text-zibara-black transition-[background-color,color] duration-300"
           >
             Shop Collection
           </Link>

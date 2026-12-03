@@ -16,6 +16,8 @@ interface PopupData {
   buttonText: string;
   buttonLink: string;
   showOnce: boolean;
+  mode?: 'notice' | 'newsletter';
+  revision?: number;
 }
 
 const availablePages = [
@@ -49,6 +51,7 @@ export default function AdminPopupPage() {
     buttonText: 'Shop Now',
     buttonLink: '/shop',
     showOnce: true,
+    mode: 'notice',
   });
 
   useEffect(() => {
@@ -67,12 +70,12 @@ export default function AdminPopupPage() {
     try {
       const res = await fetch('/api/admin/popup');
       const result = await res.json();
-      if (result.success && result.popup) {
-        setData(result.popup);
+      if (result.success && result.data) {
+        setData(result.data);
         // Check if link is a custom/external link
-        const isCustomLink = !availablePages.some(page => page.value === result.popup.buttonLink);
-        if (isCustomLink && result.popup.buttonLink) {
-          setCustomLink(result.popup.buttonLink);
+        const isCustomLink = !availablePages.some(page => page.value === result.data.buttonLink);
+        if (isCustomLink && result.data.buttonLink) {
+          setCustomLink(result.data.buttonLink);
         }
       }
     } catch (error) {
@@ -101,17 +104,10 @@ export default function AdminPopupPage() {
       });
       const result = await res.json();
       if (result.success) {
+        // The server bumps the revision when anything changed, so visitors
+        // who dismissed the old popup see the new one.
+        setData(result.data);
         toast.success('Popup settings saved successfully!');
-        // Clear all dismissal keys so popup shows again after save
-        ['localStorage', 'sessionStorage'].forEach((store) => {
-          const s = store === 'localStorage' ? localStorage : sessionStorage;
-          const keys: string[] = [];
-          for (let i = 0; i < s.length; i++) {
-            const k = s.key(i);
-            if (k && (k === 'popup_dismissed' || k.startsWith('popup_dismissed_'))) keys.push(k);
-          }
-          keys.forEach((k) => s.removeItem(k));
-        });
       } else {
         toast.error('Failed to save: ' + result.error);
       }
@@ -230,7 +226,36 @@ export default function AdminPopupPage() {
               </div>
             </div>
 
+            {/* Newsletter mode */}
+            <div className="bg-zibara-deep rounded-lg p-6 border border-zibara-cream/10">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <h3 className="font-semibold text-zibara-cream uppercase tracking-wider text-sm">
+                    Newsletter signup
+                  </h3>
+                  <p className="text-xs text-zibara-cream/55 mt-1">
+                    Show an email signup form in the popup instead of a button.
+                  </p>
+                </div>
+                <button
+                  aria-label="Newsletter signup mode"
+                  aria-pressed={data.mode === 'newsletter'}
+                  onClick={() => setData({ ...data, mode: data.mode === 'newsletter' ? 'notice' : 'newsletter' })}
+                  className={`relative w-12 h-6 rounded-full transition-colors shrink-0 ${
+                    data.mode === 'newsletter' ? 'bg-zibara-crimson' : 'bg-zibara-cream/20'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-1 w-4 h-4 bg-zibara-cream rounded-full transition-transform ${
+                      data.mode === 'newsletter' ? 'left-7' : 'left-1'
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+
             {/* Button Settings */}
+            {data.mode !== 'newsletter' && (
             <div className="bg-zibara-deep rounded-lg p-6 space-y-4 border border-zibara-cream/10">
               <div className="flex items-center justify-between">
                 <h3 className="font-semibold text-zibara-cream uppercase tracking-wider text-sm">
@@ -296,6 +321,7 @@ export default function AdminPopupPage() {
                 </div>
               )}
             </div>
+            )}
 
             {/* Display Settings */}
             <div className="bg-zibara-deep rounded-lg p-6 border border-zibara-cream/10">
@@ -325,6 +351,9 @@ export default function AdminPopupPage() {
                   />
                 </button>
               </div>
+              <p className="mt-4 text-xs text-zibara-cream/45">
+                Revision {data.revision || 1}. Saving a change creates a new revision, so visitors who dismissed an earlier version see the new one.
+              </p>
             </div>
           </div>
 

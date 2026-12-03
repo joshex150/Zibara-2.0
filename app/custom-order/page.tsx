@@ -2,11 +2,13 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Send, CheckCircle, Upload } from 'lucide-react';
+import { ArrowLeft, Send, Upload } from 'lucide-react';
 import { useData } from '@/context/DataContext';
-import ImageUploading from 'react-images-uploading';
 import toast from 'react-hot-toast';
-import BrandLoader from '@/components/BrandLoader';
+import PageLoadingState from '@/components/PageLoadingState';
+import ProductImage from '@/components/ProductImage';
+import { uploadImage, IMAGE_ACCEPT, IMAGE_UPLOAD_HINT } from '@/lib/clientUpload';
+import { track } from '@/lib/analytics/client/tracker';
 
 const toastStyle = {
   background: '#0a0806',
@@ -54,25 +56,30 @@ export default function CustomOrderPage() {
     additionalNotes: '',
   });
 
-  const uploadFile = async (file: File) => {
-    setUploading(true);
+  // Reference images go straight from the browser to Cloudinary with a
+  // short-lived signature, so large phone photos never hit our server limits.
+  const uploadFile = async (file: File): Promise<string | null> => {
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-      const response = await fetch('/api/upload', { method: 'POST', body: formData });
-      if (!response.ok) throw new Error('Failed to upload file');
-      const data = await response.json();
-      toast.success('Image uploaded successfully!', { style: toastStyle });
-      setReferenceImages(prev => [...prev, data.url]);
-      return data;
+      return await uploadImage(file, '/api/custom-orders/upload/sign');
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown upload error';
-      console.error('Error uploading file:', message);
-      toast.error('Failed to upload image', { style: toastStyle });
+      toast.error(error instanceof Error ? error.message : 'Failed to upload image.', { style: toastStyle });
       return null;
-    } finally {
-      setUploading(false);
     }
+  };
+
+  const handleFiles = async (files: FileList | null) => {
+    if (!files?.length) return;
+    const selected = Array.from(files).slice(0, Math.max(0, 10 - referenceImages.length));
+    if (!selected.length) {
+      toast.error('You can upload up to 10 reference images.', { style: toastStyle });
+      return;
+    }
+    setUploading(true);
+    const results = await Promise.all(selected.map(uploadFile));
+    const urls = results.filter((url): url is string => Boolean(url));
+    setReferenceImages((prev) => [...prev, ...urls].slice(0, 10));
+    setUploading(false);
+    if (urls.length) toast.success(`${urls.length} reference image${urls.length === 1 ? '' : 's'} uploaded.`, { style: toastStyle });
   };
 
   const toggleColor = (color: string) => {
@@ -111,6 +118,7 @@ export default function CustomOrderPage() {
       const data = await res.json();
 
       if (data.success) {
+        track('custom_order_submitted');
         setSubmitted(true);
       } else {
         setError(data.error || 'Failed to submit. Please try again.');
@@ -122,7 +130,7 @@ export default function CustomOrderPage() {
     }
   };
 
-  if (siteContentLoading) return <BrandLoader label="Custom Order" sublabel="ZIBARASTUDIO" tone="deep" />;
+  if (siteContentLoading) return <PageLoadingState label="Loading custom order" />;
 
   if (submitted) {
     return (
@@ -145,7 +153,7 @@ export default function CustomOrderPage() {
           </p>
           <Link
             href="/"
-            className="inline-block px-10 py-3 border border-zibara-cream/35 text-[10px] uppercase tracking-[0.4em] font-mono text-zibara-cream/80 hover:bg-zibara-cream hover:text-zibara-black transition-all duration-300"
+            className="inline-block px-10 py-3 border border-zibara-cream/35 text-[10px] uppercase tracking-[0.4em] font-mono text-zibara-cream/80 hover:bg-zibara-cream hover:text-zibara-black transition-[background-color,color,border-color] duration-300"
           >
             Back to Home
           </Link>
@@ -277,60 +285,47 @@ export default function CustomOrderPage() {
               Upload images of styles, designs, or inspiration you&apos;d like us to see
             </p>
 
-            <ImageUploading
-              multiple
-              value={referenceImages.map(url => ({ data_url: url }))}
-              onChange={(imageList, addUpdateIndex) => {
-                const index = Array.isArray(addUpdateIndex) ? addUpdateIndex[0] : addUpdateIndex;
-                if (index !== undefined && imageList[index]?.file) {
-                  uploadFile(imageList[index].file);
-                }
-              }}
-              maxNumber={10}
-              dataURLKey="data_url"
-            >
-              {({ imageList, onImageUpload, onImageUpdate, onImageRemove, isDragging, dragProps }) => (
-                <div className="space-y-4">
-                  {imageList.length > 0 && (
-                    <div className="flex flex-wrap gap-3">
-                      {imageList.map((image, index) => {
-                        const imageUrl = typeof image.data_url === 'string' ? image.data_url : '';
-                        return (
-                          <div key={index} className="relative w-24 h-24 border border-zibara-cream/15 overflow-hidden">
-                            <img src={imageUrl} alt={`Reference ${index + 1}`} className="w-full h-full object-cover" />
-                            <div className="absolute inset-0 bg-zibara-black/60 opacity-0 hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                              <button type="button" onClick={() => onImageUpdate(index)}
-                                className="px-2 py-1 text-[8px] uppercase tracking-wider font-mono border border-zibara-cream/40 text-zibara-cream/80 hover:bg-zibara-cream hover:text-zibara-black transition-colors">
-                                Edit
-                              </button>
-                              <button type="button" onClick={() => { onImageRemove(index); setReferenceImages(prev => prev.filter((_, i) => i !== index)); }}
-                                className="px-2 py-1 text-[8px] uppercase tracking-wider font-mono border border-red-500/40 text-red-400/80 hover:bg-red-500 hover:text-white transition-colors">
-                                Remove
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
+            <div className="space-y-4">
+              {referenceImages.length > 0 && (
+                <div className="flex flex-wrap gap-3">
+                  {referenceImages.map((imageUrl, index) => (
+                    <div key={imageUrl} className="relative w-24 h-24 border border-zibara-cream/15 overflow-hidden">
+                      <ProductImage src={imageUrl} name={`Reference ${index + 1}`} variant="compact" tone="deep" sizes="96px" />
+                      <div className="absolute inset-0 bg-zibara-black/60 opacity-0 hover:opacity-100 focus-within:opacity-100 transition-opacity flex items-center justify-center">
+                        <button
+                          type="button"
+                          onClick={() => setReferenceImages((prev) => prev.filter((_, i) => i !== index))}
+                          aria-label={`Remove reference image ${index + 1}`}
+                          className="px-2 py-1 text-[8px] uppercase tracking-wider font-mono border border-zibara-cream/40 text-zibara-cream/80 hover:bg-zibara-cream hover:text-zibara-black transition-colors"
+                        >
+                          Remove
+                        </button>
+                      </div>
                     </div>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={onImageUpload}
-                    {...dragProps}
-                    disabled={uploading}
-                    className={`flex items-center gap-3 px-5 py-3 text-[9px] uppercase tracking-wider font-mono border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
-                      isDragging
-                        ? 'border-zibara-cream/60 bg-zibara-cream/10 text-zibara-cream'
-                        : 'border-zibara-cream/20 text-zibara-cream/60 hover:border-zibara-cream/45 hover:text-zibara-cream/80'
-                    }`}
-                  >
-                    <Upload size={14} />
-                    {uploading ? 'Uploading...' : 'Upload Reference Images'}
-                  </button>
+                  ))}
                 </div>
               )}
-            </ImageUploading>
+
+              <label
+                className={`inline-flex items-center gap-3 px-5 py-3 text-[9px] uppercase tracking-wider font-mono border border-zibara-cream/20 text-zibara-cream/60 transition-colors ${
+                  uploading || referenceImages.length >= 10
+                    ? 'opacity-40 cursor-not-allowed'
+                    : 'cursor-pointer hover:border-zibara-cream/45 hover:text-zibara-cream/80 focus-within:border-zibara-cream/45'
+                }`}
+              >
+                <Upload size={14} />
+                {uploading ? 'Uploading…' : `Upload Reference Images (${referenceImages.length}/10)`}
+                <input
+                  type="file"
+                  multiple
+                  accept={IMAGE_ACCEPT}
+                  disabled={uploading || referenceImages.length >= 10}
+                  onChange={(e) => { handleFiles(e.target.files); e.target.value = ''; }}
+                  className="sr-only"
+                />
+              </label>
+              <p className="text-[9px] font-mono text-zibara-cream/50">{IMAGE_UPLOAD_HINT}</p>
+            </div>
           </div>
 
           {/* Measurements */}
@@ -416,7 +411,7 @@ export default function CustomOrderPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full py-4 border border-zibara-cream/35 text-[10px] uppercase tracking-[0.4em] font-mono text-zibara-cream/80 hover:bg-zibara-cream hover:text-zibara-black hover:border-zibara-cream transition-all duration-300 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-3"
+            className="w-full py-4 border border-zibara-cream/35 text-[10px] uppercase tracking-[0.4em] font-mono text-zibara-cream/80 hover:bg-zibara-cream hover:text-zibara-black hover:border-zibara-cream transition-[background-color,color,border-color] duration-300 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-3"
           >
             {submitting ? (
               'Submitting...'

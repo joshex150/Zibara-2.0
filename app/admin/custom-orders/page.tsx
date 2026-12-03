@@ -6,6 +6,9 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, X, Palette, Trash2, Mail, Phone } from 'lucide-react';
 import BrandLoader from '@/components/BrandLoader';
+import { cloudinaryThumb } from '@/lib/cloudinaryUrl';
+import StatusChangeDialog, { type StatusChangeResult } from '@/components/admin/mail/StatusChangeDialog';
+import OrderEmailHistory from '@/components/admin/mail/OrderEmailHistory';
 import toast from 'react-hot-toast';
 
 interface CustomOrder {
@@ -59,6 +62,9 @@ export default function AdminCustomOrdersPage() {
   const [filter, setFilter] = useState<string>('all');
   const [adminNotes, setAdminNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  // A status change waits in a dialog that decides whether the customer is emailed.
+  const [pendingStatus, setPendingStatus] = useState('');
+  const [savingStatus, setSavingStatus] = useState(false);
 
   useEffect(() => {
     if (status === 'unauthenticated') {
@@ -80,24 +86,26 @@ export default function AdminCustomOrdersPage() {
     }
   };
 
-  const updateStatus = async (id: string, newStatus: string) => {
-    setSaving(true);
+  const updateStatus = async (id: string, newStatus: string, choice: StatusChangeResult) => {
+    setSavingStatus(true);
     try {
       const res = await fetch(`/api/admin/custom-orders/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: newStatus }),
+        body: JSON.stringify({ status: newStatus, notify: choice.notify, resendEmail: choice.resendEmail, statusNote: choice.statusNote }),
       });
-      if (res.ok) {
-        setOrders(prev => prev.map(o => o._id === id ? { ...o, status: newStatus as CustomOrder['status'] } : o));
-        if (selectedOrder?._id === id) {
-          setSelectedOrder(prev => prev ? { ...prev, status: newStatus as CustomOrder['status'] } : null);
-        }
+      const result = await res.json();
+      if (!res.ok || !result.success) throw new Error(result.error || 'Failed to update the status');
+      setOrders(prev => prev.map(o => o._id === id ? { ...o, status: newStatus as CustomOrder['status'] } : o));
+      if (selectedOrder?._id === id) {
+        setSelectedOrder(prev => prev ? { ...prev, status: newStatus as CustomOrder['status'] } : null);
       }
+      setPendingStatus('');
+      toast.success(choice.notify ? 'Updated and customer email queued' : 'Updated');
     } catch (error) {
-      console.error('Error updating status:', error);
+      toast.error(error instanceof Error ? error.message : 'Failed to update the status');
     } finally {
-      setSaving(false);
+      setSavingStatus(false);
     }
   };
 
@@ -270,9 +278,12 @@ export default function AdminCustomOrdersPage() {
               {/* Status & Delete */}
               <div className="flex flex-wrap items-center gap-3">
                 <select
-                  value={selectedOrder.status}
-                  onChange={(e) => updateStatus(selectedOrder._id, e.target.value)}
-                  disabled={saving}
+                  aria-label="Custom order status"
+                  value={pendingStatus || selectedOrder.status}
+                  onChange={(e) => {
+                    if (e.target.value !== selectedOrder.status) setPendingStatus(e.target.value);
+                  }}
+                  disabled={savingStatus}
                   className="px-3 py-2 border border-zibara-cream/35 bg-zibara-black/40 text-zibara-cream text-[11px] font-mono focus:outline-none focus:ring-2 focus:ring-zibara-gold/50"
                 >
                   {Object.entries(statusLabels).map(([value, label]) => (
@@ -293,8 +304,8 @@ export default function AdminCustomOrdersPage() {
                 <p className="text-[9px] tracking-[0.5em] font-mono text-zibara-cream/55 uppercase mb-3">Customer Information</p>
                 <div className="space-y-1.5 text-[11px] font-mono text-zibara-cream/80">
                   <p className="text-zibara-cream">{selectedOrder.firstName} {selectedOrder.lastName}</p>
-                  <a href={`mailto:${selectedOrder.email}`} className="flex items-center gap-2 hover:text-zibara-cream transition-colors">
-                    <Mail size={12} className="text-zibara-cream/40" /> {selectedOrder.email}
+                  <a href={`mailto:${selectedOrder.email}`} className="flex items-center gap-2 hover:text-zibara-cream transition-colors min-w-0">
+                    <Mail size={12} className="text-zibara-cream/40 shrink-0" /> <span className="break-all">{selectedOrder.email}</span>
                   </a>
                   <a href={`tel:${selectedOrder.phone}`} className="flex items-center gap-2 hover:text-zibara-cream transition-colors">
                     <Phone size={12} className="text-zibara-cream/40" /> {selectedOrder.phone}
@@ -333,7 +344,7 @@ export default function AdminCustomOrdersPage() {
                         {selectedOrder.referenceImages.map((imageUrl, idx) => (
                           <div key={idx} className="relative aspect-square overflow-hidden border border-zibara-cream/10">
                             <img
-                              src={imageUrl}
+                              src={cloudinaryThumb(imageUrl, 480)}
                               alt={`Reference ${idx + 1}`}
                               className="w-full h-full object-cover cursor-pointer hover:opacity-75 transition-opacity"
                               onClick={() => window.open(imageUrl, '_blank')}
@@ -424,6 +435,12 @@ export default function AdminCustomOrdersPage() {
                 </button>
               </div>
 
+              <OrderEmailHistory
+                apiBase={`/api/admin/custom-orders/${selectedOrder._id}`}
+                refreshKey={selectedOrder.status}
+                canResend={['contacted', 'in_progress', 'completed', 'cancelled'].includes(selectedOrder.status)}
+              />
+
               {/* Timestamps */}
               <div className="text-[9px] font-mono text-zibara-cream/35 tracking-[0.2em] pt-4 border-t border-zibara-cream/8 space-y-1">
                 <p>Created: {new Date(selectedOrder.createdAt).toLocaleString()}</p>
@@ -432,6 +449,19 @@ export default function AdminCustomOrdersPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {selectedOrder && pendingStatus && (
+        <StatusChangeDialog
+          title={`Mark as ${statusLabels[pendingStatus] || pendingStatus}`}
+          status={pendingStatus}
+          statusLabel={statusLabels[pendingStatus] || pendingStatus}
+          apiBase={`/api/admin/custom-orders/${selectedOrder._id}`}
+          showTracking={false}
+          saving={savingStatus}
+          onCancel={() => setPendingStatus('')}
+          onConfirm={(choice) => updateStatus(selectedOrder._id, pendingStatus, choice)}
+        />
       )}
     </div>
   );

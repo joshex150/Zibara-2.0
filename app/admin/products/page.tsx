@@ -7,12 +7,15 @@ import Link from 'next/link';
 import { Plus, Edit2, Trash2, ArrowLeft } from 'lucide-react';
 import { useData } from '@/context/DataContext';
 import BrandLoader from '@/components/BrandLoader';
+import { cloudinaryThumb } from '@/lib/cloudinaryUrl';
+import { formatListPrice } from '@/lib/productPricing';
 import toast from 'react-hot-toast';
 
 interface Product {
   _id: string;
   name: string;
   price: number;
+  priceCurrency?: string;
   category: string;
   images: string[];
   inStock: boolean;
@@ -158,7 +161,7 @@ export default function AdminProductsPage() {
               <div key={product._id} className="bg-zibara-black flex flex-col">
                 <div className="relative aspect-[3/4] bg-zibara-deep">
                   <img
-                    src={product.images[0] || '/placeholder.png'}
+                    src={cloudinaryThumb(product.images[0] || '/placeholder.png', 480)}
                     alt={product.name}
                     className="w-full h-full object-cover"
                   />
@@ -177,7 +180,7 @@ export default function AdminProductsPage() {
                   <p className="text-[9px] tracking-[0.4em] font-mono text-zibara-cream/55 uppercase mb-1">{product.category}</p>
                   <h3 className="text-zibara-cream text-xs uppercase tracking-[0.1em] mb-1 line-clamp-1">{product.name}</h3>
                   <p className="text-[11px] font-mono text-zibara-cream/65 mb-4">
-                    ${product.price.toFixed(2)}
+                    {formatListPrice(product)}
                   </p>
                   <div className="flex gap-2 mt-auto">
                     <button

@@ -161,7 +161,7 @@ export default function AdminMessagesPage() {
                     )}
                     <h3 className="text-zibara-cream text-[11px] font-mono uppercase tracking-[0.1em] truncate">{msg.name}</h3>
                   </div>
-                  <p className="text-[9px] font-mono text-zibara-cream/55 tracking-[0.2em] mb-1.5">{msg.email}</p>
+                  <p className="text-[9px] font-mono text-zibara-cream/55 tracking-[0.2em] mb-1.5 truncate">{msg.email}</p>
                   <p className="text-[11px] font-mono text-zibara-cream/65 line-clamp-1">{msg.message}</p>
                 </div>
                 <div className="flex flex-col items-end gap-2 shrink-0">
@@ -187,15 +187,15 @@ export default function AdminMessagesPage() {
         {selectedMessage && (
           <div className="fixed inset-0 bg-zibara-black/80 flex items-center justify-center z-50 p-4">
             <div className="bg-zibara-deep border border-zibara-cream/10 max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-              <div className="p-6 border-b border-zibara-cream/8 flex justify-between items-start">
-                <div>
+              <div className="p-6 border-b border-zibara-cream/8 flex justify-between items-start gap-3">
+                <div className="min-w-0">
                   <p className="text-[9px] tracking-[0.5em] font-mono text-zibara-cream/55 uppercase mb-1">Message From</p>
                   <h2 className="font-cormorant text-2xl font-light uppercase tracking-[0.15em] text-zibara-cream">
                     {selectedMessage.name}
                   </h2>
                   <a
                     href={`mailto:${selectedMessage.email}`}
-                    className="text-[11px] font-mono text-zibara-cream/65 hover:text-zibara-cream transition-colors"
+                    className="text-[11px] font-mono text-zibara-cream/65 hover:text-zibara-cream transition-colors break-all"
                   >
                     {selectedMessage.email}
                   </a>

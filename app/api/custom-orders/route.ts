@@ -1,34 +1,26 @@
-import { NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import connectDB from '@/lib/mongodb';
 import CustomOrder from '@/models/CustomOrder';
+import { handleApiError, parseJson, success } from '@/lib/api';
+import { logger } from '@/lib/logger';
+import { enqueueCustomOrderReceived } from '@/lib/mail/orderMail';
+import { enforceRateLimit } from '@/lib/rateLimit';
+import { customOrderSchema } from '@/lib/schemas';
 
-// POST - Create a new custom order request (public)
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
+    await enforceRateLimit(request, 'custom-order', 5, 30 * 60_000);
+    const body = await parseJson(request, customOrderSchema, 150_000);
     await connectDB();
-    const body = await request.json();
-
-    const { firstName, lastName, email, phone, itemType, description } = body;
-
-    // Basic validation
-    if (!firstName || !lastName || !email || !phone || !itemType || !description) {
-      return NextResponse.json(
-        { success: false, error: 'Please fill in all required fields' },
-        { status: 400 }
-      );
-    }
-
-    const customOrder = await CustomOrder.create(body);
-
-    return NextResponse.json(
-      { success: true, data: customOrder },
-      { status: 201 }
-    );
-  } catch (error) {
-    console.error('Error creating custom order:', error);
-    return NextResponse.json(
-      { success: false, error: 'Failed to submit custom order request' },
-      { status: 500 }
-    );
-  }
+    const referenceImages = [...body.referenceImages];
+    if (body.referenceImage && !referenceImages.includes(body.referenceImage)) referenceImages.unshift(body.referenceImage);
+    const { referenceImage: _legacyImage, ...allowed } = body;
+    const customOrder = await CustomOrder.create({ ...allowed, email: body.email.toLowerCase(), referenceImages: referenceImages.slice(0, 10) });
+    // The request is saved either way. A problem queueing the email is not the
+    // customer's to deal with.
+    await enqueueCustomOrderReceived(customOrder.toObject()).catch((error: unknown) => {
+      logger.error('custom_orders.received_email_failed', { customOrderId: String(customOrder._id), error: error instanceof Error ? error.message : String(error) });
+    });
+    return success(customOrder, { status: 201 });
+  } catch (error) { return handleApiError(error, 'custom_orders.create_failed'); }
 }

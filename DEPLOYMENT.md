@@ -6,21 +6,14 @@ When deploying to production, you **must** set the following environment variabl
 
 ### Required Environment Variables
 
-#### Payment Gateway Public Keys (Client-Side)
-These are used in the browser and must be prefixed with `NEXT_PUBLIC_`:
-
-```env
-NEXT_PUBLIC_FLUTTERWAVE_PUBLIC_KEY=FLWPUBK-your-actual-public-key-here
-NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY=pk_test_your-actual-public-key-here
-# OR for production:
-# NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY=pk_live_your-actual-public-key-here
-```
+Payments are created and verified entirely on the server, so no gateway key is exposed to the browser and no `NEXT_PUBLIC_*` payment key is needed. The full list of variables is in `.env.example`.
 
 #### Payment Gateway Secret Keys (Server-Side)
 These are used on the server for payment verification and should **NEVER** be exposed to the client:
 
 ```env
 FLUTTERWAVE_SECRET_KEY=FLWSECK-your-actual-secret-key-here
+FLUTTERWAVE_SECRET_HASH=the-webhook-secret-hash-set-in-the-flutterwave-dashboard
 PAYSTACK_SECRET_KEY=sk_test_your-actual-secret-key-here
 # OR for production:
 # PAYSTACK_SECRET_KEY=sk_live_your-actual-secret-key-here

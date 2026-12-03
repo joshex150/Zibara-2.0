@@ -59,6 +59,8 @@ const CollectionSchema = new Schema({
   },
 });
 
+CollectionSchema.index({ published: 1, featured: 1, year: -1 });
+
 // Update timestamp before saving
 CollectionSchema.pre('save', function(this: any) {
   this.updatedAt = new Date();

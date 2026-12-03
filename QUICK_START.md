@@ -18,8 +18,9 @@ MONGODB_URI=mongodb://localhost:27017/zibara
 NEXTAUTH_URL=http://localhost:3000
 NEXTAUTH_SECRET=supersecretkey123changethisinproduction
 
-NEXT_PUBLIC_FLUTTERWAVE_PUBLIC_KEY=your-key
-NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY=your-key
+FLUTTERWAVE_SECRET_KEY=FLWSECK-your-secret-key
+FLUTTERWAVE_SECRET_HASH=your-webhook-hash
+PAYSTACK_SECRET_KEY=sk_test_your-secret-key
 ```
 
 ### 3. Seed Database

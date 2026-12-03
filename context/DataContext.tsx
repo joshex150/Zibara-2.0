@@ -1,6 +1,7 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, ReactNode } from 'react';
+import type { ProductPriceCurrency } from '@/lib/productPricing';
 
 // Types
 export interface ProductColor {
@@ -12,6 +13,7 @@ export interface Product {
   _id: string;
   name: string;
   price: number;
+  priceCurrency?: ProductPriceCurrency;
   description: string;
   images: string[];
   category: string;
@@ -19,6 +21,15 @@ export interface Product {
   colors?: ProductColor[];
   material: string;
   care: string[];
+  details: string[];
+  expressProductionEligible: boolean;
+  discount?: {
+    enabled: boolean;
+    type: 'fixed' | 'percentage';
+    value: number;
+    startsAt?: string;
+    endsAt?: string;
+  };
   inStock: boolean;
   featured: boolean;
   createdAt: string;
@@ -129,7 +140,21 @@ export interface SizeGuide {
   updatedAt?: string;
 }
 
+export interface PublicCommerceConfig {
+  expressEnabled: boolean;
+  expressFeePerUnit: number;
+  standardProductionMessage: string;
+  expressProductionMessage: string;
+  nigeriaShippingFee: number;
+  internationalShippingFee: number;
+  nigeriaFreeShippingThreshold: number;
+  internationalFreeShippingThreshold: number;
+}
+
 interface DataContextType {
+  // Storefront commerce settings (express production, shipping)
+  commerce: PublicCommerceConfig | null;
+
   // Products
   products: Product[];
   productsLoading: boolean;
@@ -176,30 +201,42 @@ interface DataContextType {
 
 const DataContext = createContext<DataContextType | undefined>(undefined);
 
-export function DataProvider({ children }: { children: ReactNode }) {
+export type InitialPublicData = {
+  products?: Product[];
+  collections?: Collection[];
+  siteContent?: SiteContent[];
+  categories?: Category[];
+  sizeGuide?: SizeGuide | null;
+  commerce?: PublicCommerceConfig | null;
+};
+
+export function DataProvider({ children, initialData }: { children: ReactNode; initialData?: InitialPublicData | null }) {
   // Products state
-  const [products, setProducts] = useState<Product[]>([]);
-  const [productsLoading, setProductsLoading] = useState(true);
+  const [products, setProducts] = useState<Product[]>(initialData?.products || []);
+  const [productsLoading, setProductsLoading] = useState(!initialData?.products);
 
   // Collections state
-  const [collections, setCollections] = useState<Collection[]>([]);
-  const [collectionsLoading, setCollectionsLoading] = useState(true);
+  const [collections, setCollections] = useState<Collection[]>(initialData?.collections || []);
+  const [collectionsLoading, setCollectionsLoading] = useState(!initialData?.collections);
 
   // Orders state
   const [orders, setOrders] = useState<Order[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(true);
 
   // Site content state
-  const [siteContent, setSiteContent] = useState<SiteContent[]>([]);
-  const [siteContentLoading, setSiteContentLoading] = useState(true);
+  const [siteContent, setSiteContent] = useState<SiteContent[]>(initialData?.siteContent || []);
+  const [siteContentLoading, setSiteContentLoading] = useState(!initialData?.siteContent);
 
   // Categories state
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [categoriesLoading, setCategoriesLoading] = useState(true);
+  const [categories, setCategories] = useState<Category[]>(initialData?.categories || []);
+  const [categoriesLoading, setCategoriesLoading] = useState(!initialData?.categories);
+
+  // Commerce settings state
+  const [commerce, setCommerce] = useState<PublicCommerceConfig | null>(initialData?.commerce || null);
 
   // Size Guide state
-  const [sizeGuide, setSizeGuide] = useState<SizeGuide | null>(null);
-  const [sizeGuideLoading, setSizeGuideLoading] = useState(true);
+  const [sizeGuide, setSizeGuide] = useState<SizeGuide | null>(initialData?.sizeGuide || null);
+  const [sizeGuideLoading, setSizeGuideLoading] = useState(initialData?.sizeGuide === undefined);
 
   // ============ PRODUCTS ============
   const fetchProducts = useCallback(async () => {
@@ -385,7 +422,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setSiteContentLoading(true);
     try {
       const url = section ? `/api/site-content?section=${section}` : '/api/site-content';
-      const response = await fetch(url, { cache: 'no-store' });
+      const response = await fetch(url);
       if (response.ok) {
         const data = await response.json();
         setSiteContent(data.data || []);
@@ -461,56 +498,98 @@ export function DataProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const fetchCommerce = useCallback(async () => {
+    try {
+      const response = await fetch('/api/commerce/config');
+      if (response.ok) {
+        const data = await response.json();
+        if (data.success) setCommerce(data.data);
+      }
+    } catch (error) {
+      console.error('Error fetching commerce settings:', error);
+    }
+  }, []);
+
   // Initial fetch on mount
   useEffect(() => {
-    fetchProducts();
-    fetchCollections();
-    fetchSiteContent();
-    fetchCategories();
-    fetchSizeGuide();
-  }, [fetchProducts, fetchCollections, fetchSiteContent, fetchCategories, fetchSizeGuide]);
+    if (!initialData?.commerce) fetchCommerce();
+    if (!initialData?.products) fetchProducts();
+    if (!initialData?.collections) fetchCollections();
+    if (!initialData?.siteContent) fetchSiteContent();
+    if (!initialData?.categories) fetchCategories();
+    if (initialData?.sizeGuide === undefined) fetchSizeGuide();
+  }, [fetchProducts, fetchCollections, fetchSiteContent, fetchCategories, fetchSizeGuide, fetchCommerce, initialData]);
+
+  const value = useMemo(() => ({
+    commerce,
+    products,
+    productsLoading,
+    fetchProducts,
+    getProduct,
+    createProduct,
+    updateProduct,
+    deleteProduct,
+    collections,
+    collectionsLoading,
+    fetchCollections,
+    getCollection,
+    createCollection,
+    updateCollection,
+    deleteCollection,
+    orders,
+    ordersLoading,
+    fetchOrders,
+    updateOrderStatus,
+    siteContent,
+    siteContentLoading,
+    fetchSiteContent,
+    getSiteContent,
+    getContentValue,
+    updateSiteContent,
+    categories,
+    categoriesLoading,
+    fetchCategories,
+    getCategoryNames,
+    sizeGuide,
+    sizeGuideLoading,
+    fetchSizeGuide,
+  }), [
+    commerce,
+    products,
+    productsLoading,
+    fetchProducts,
+    getProduct,
+    createProduct,
+    updateProduct,
+    deleteProduct,
+    collections,
+    collectionsLoading,
+    fetchCollections,
+    getCollection,
+    createCollection,
+    updateCollection,
+    deleteCollection,
+    orders,
+    ordersLoading,
+    fetchOrders,
+    updateOrderStatus,
+    siteContent,
+    siteContentLoading,
+    fetchSiteContent,
+    getSiteContent,
+    getContentValue,
+    updateSiteContent,
+    categories,
+    categoriesLoading,
+    fetchCategories,
+    getCategoryNames,
+    sizeGuide,
+    sizeGuideLoading,
+    fetchSizeGuide,
+  ]);
 
   return (
-    <DataContext.Provider
-      value={{
-        products,
-        productsLoading,
-        fetchProducts,
-        getProduct,
-        createProduct,
-        updateProduct,
-        deleteProduct,
-
-        collections,
-        collectionsLoading,
-        fetchCollections,
-        getCollection,
-        createCollection,
-        updateCollection,
-        deleteCollection,
-
-        orders,
-        ordersLoading,
-        fetchOrders,
-        updateOrderStatus,
-
-        siteContent,
-        siteContentLoading,
-        fetchSiteContent,
-        getSiteContent,
-        getContentValue,
-        updateSiteContent,
-
-        categories,
-        categoriesLoading,
-        fetchCategories,
-        getCategoryNames,
-
-        sizeGuide,
-        sizeGuideLoading,
-        fetchSizeGuide,
-      }}
-    >
+    <DataContext.Provider value={value}>
       {children}
     </DataContext.Provider>
   );

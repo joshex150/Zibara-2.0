@@ -48,6 +48,8 @@ const CategorySchema: Schema = new Schema({
   },
 });
 
+CategorySchema.index({ isActive: 1, order: 1, name: 1 });
+
 // Update timestamp before saving
 CategorySchema.pre('save', function(this: ICategory) {
   this.updatedAt = new Date();

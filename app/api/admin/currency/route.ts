@@ -1,134 +1,65 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
+import { isValidObjectId } from 'mongoose';
+import { revalidateTag } from 'next/cache';
 import connectDB from '@/lib/mongodb';
 import CurrencyRate from '@/models/CurrencyRate';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
-async function requireAdmin() {
-  const session = await getServerSession(authOptions);
-  if (!session) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-  return null;
+import Product from '@/models/Product';
+import { requireAdmin } from '@/lib/adminAuth';
+import { ApiError, handleApiError, parseJson } from '@/lib/api';
+import { currencySchema } from '@/lib/schemas';
+
+function serialize(rate: any) {
+  return {
+    _id: rate._id.toString(), code: rate.code, name: rate.name, symbol: rate.symbol,
+    rate: rate.rate, pricingRate: rate.pricingRate ?? null, isActive: rate.isActive, isDefault: rate.isDefault,
+    decimalPlaces: rate.decimalPlaces, createdAt: rate.createdAt, updatedAt: rate.updatedAt,
+  };
 }
 
-
 export async function GET(request: NextRequest) {
-  const authError = await requireAdmin(); if (authError) return authError;
+  const authError = await requireAdmin(request); if (authError) return authError;
   try {
     await connectDB();
-    
-    const rates = await CurrencyRate.find().sort({ code: 1 });
-    
-    return NextResponse.json({
-      success: true,
-      rates: rates.map(rate => ({
-        _id: rate._id.toString(),
-        code: rate.code,
-        name: rate.name,
-        symbol: rate.symbol,
-        rate: rate.rate,
-        isActive: rate.isActive,
-        createdAt: rate.createdAt,
-        updatedAt: rate.updatedAt,
-      })),
-    });
-  } catch (error: any) {
-    console.error('Error fetching currency rates:', error);
-    return NextResponse.json(
-      { success: false, error: error.message },
-      { status: 500 }
-    );
-  }
+    const rates = await CurrencyRate.find().sort({ code: 1 }).lean();
+    return Response.json({ success: true, rates: rates.map(serialize) });
+  } catch (error) { return handleApiError(error, 'admin.currency.list_failed'); }
 }
 
 export async function POST(request: NextRequest) {
-  const authError = await requireAdmin(); if (authError) return authError;
+  const authError = await requireAdmin(request); if (authError) return authError;
   try {
-    const body = await request.json();
-    const { code, name, symbol, rate, isActive } = body;
-
-    if (!code || !name || !symbol || rate === undefined) {
-      return NextResponse.json(
-        { success: false, error: 'Missing required fields' },
-        { status: 400 }
-      );
-    }
-
+    const body = await parseJson(request, currencySchema);
+    if (body.code === 'USD' && body.rate !== 1) throw new ApiError(400, 'USD is the base currency and must have a rate of 1.', 'INVALID_BASE_RATE');
+    if (body.isDefault && !body.isActive) throw new ApiError(400, 'The default currency must be active.', 'INVALID_DEFAULT_CURRENCY');
     await connectDB();
-
-    // Check if currency already exists
-    const existing = await CurrencyRate.findOne({ code: code.toUpperCase() });
-    
-    if (existing) {
-      // Update existing currency
-      existing.name = name;
-      existing.symbol = symbol;
-      existing.rate = rate;
-      existing.isActive = isActive !== undefined ? isActive : existing.isActive;
-      await existing.save();
-
-      return NextResponse.json({
-        success: true,
-        rate: {
-          _id: existing._id.toString(),
-          code: existing.code,
-          name: existing.name,
-          symbol: existing.symbol,
-          rate: existing.rate,
-          isActive: existing.isActive,
-        },
-      });
-    } else {
-      // Create new currency
-      const newRate = await CurrencyRate.create({
-        code: code.toUpperCase(),
-        name,
-        symbol,
-        rate,
-        isActive: isActive !== undefined ? isActive : true,
-      });
-
-      return NextResponse.json({
-        success: true,
-        rate: {
-          _id: newRate._id.toString(),
-          code: newRate.code,
-          name: newRate.name,
-          symbol: newRate.symbol,
-          rate: newRate.rate,
-          isActive: newRate.isActive,
-        },
-      });
-    }
-  } catch (error: any) {
-    console.error('Error saving currency rate:', error);
-    return NextResponse.json(
-      { success: false, error: error.message },
-      { status: 500 }
-    );
-  }
+    const existing = await CurrencyRate.findOne({ code: body.code });
+    const rate = existing || new CurrencyRate({ code: body.code });
+    const { pricingRate, ...fields } = body;
+    rate.set(fields);
+    // Only naira prices are converted with a pricing rate; left out, it keeps
+    // its current value, and blank clears it back to the market rate.
+    if (body.code === 'NGN' && pricingRate !== undefined) rate.set('pricingRate', pricingRate === '' ? null : pricingRate);
+    await rate.save();
+    if (body.isDefault) await CurrencyRate.updateMany({ _id: { $ne: rate._id } }, { $set: { isDefault: false } });
+    revalidateTag('currency-rates', { expire: 0 });
+    return Response.json({ success: true, rate: serialize(rate) });
+  } catch (error) { return handleApiError(error, 'admin.currency.save_failed'); }
 }
 
 export async function DELETE(request: NextRequest) {
-  const authError = await requireAdmin(); if (authError) return authError;
+  const authError = await requireAdmin(request); if (authError) return authError;
   try {
-    const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
-
-    if (!id) {
-      return NextResponse.json(
-        { success: false, error: 'Currency ID is required' },
-        { status: 400 }
-      );
-    }
-
+    const id = new URL(request.url).searchParams.get('id') || '';
+    if (!isValidObjectId(id)) throw new ApiError(400, 'Invalid currency identifier.', 'VALIDATION_ERROR');
     await connectDB();
-    await CurrencyRate.findByIdAndDelete(id);
-
-    return NextResponse.json({ success: true });
-  } catch (error: any) {
-    console.error('Error deleting currency rate:', error);
-    return NextResponse.json(
-      { success: false, error: error.message },
-      { status: 500 }
-    );
-  }
+    const currency = await CurrencyRate.findById(id);
+    if (!currency) throw new ApiError(404, 'Currency not found.', 'NOT_FOUND');
+    if (currency.code === 'USD' || currency.isDefault) throw new ApiError(400, 'The base or default currency cannot be deleted.', 'PROTECTED_CURRENCY');
+    if (currency.code === 'NGN' && await Product.exists({ priceCurrency: 'NGN' })) {
+      throw new ApiError(400, 'NGN cannot be deleted while products are priced in naira.', 'PROTECTED_CURRENCY');
+    }
+    await currency.deleteOne();
+    revalidateTag('currency-rates', { expire: 0 });
+    return Response.json({ success: true });
+  } catch (error) { return handleApiError(error, 'admin.currency.delete_failed'); }
 }

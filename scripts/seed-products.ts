@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import './load-env';
 import * as fs from 'fs';
 import * as path from 'path';
 

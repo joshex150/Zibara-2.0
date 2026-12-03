@@ -42,7 +42,7 @@ test.describe('Shopping cart → checkout → order confirmation flow', () => {
 
   test('product page → add to bag → appears in cart', async ({ page }) => {
     // Pick a real product from the API
-    const productsRes = await page.request.get('/api/admin/products');
+    const productsRes = await page.request.get('/api/products');
     expect(productsRes.ok()).toBeTruthy();
     const { data: products } = await productsRes.json();
     expect(products.length).toBeGreaterThan(0);
@@ -77,7 +77,7 @@ test.describe('Shopping cart → checkout → order confirmation flow', () => {
   });
 
   test('cart quantity controls work correctly', async ({ page }) => {
-    const productsRes = await page.request.get('/api/admin/products');
+    const productsRes = await page.request.get('/api/products');
     const { data: products } = await productsRes.json();
     const product = products[0];
 
@@ -119,7 +119,7 @@ test.describe('Shopping cart → checkout → order confirmation flow', () => {
   });
 
   test('full checkout flow: cart → shipping form → test payment → order confirmation', async ({ page }) => {
-    const productsRes = await page.request.get('/api/admin/products');
+    const productsRes = await page.request.get('/api/products');
     const { data: products } = await productsRes.json();
     const product = products.find((p: { price: number }) => p.price > 0) || products[0];
 
@@ -210,36 +210,34 @@ test.describe('Shopping cart → checkout → order confirmation flow', () => {
   });
 
   test('order tracking API returns the created order', async ({ request }) => {
-    // Fetch a real product to get a valid ObjectId (required by Order schema)
-    const productsRes = await request.get('/api/admin/products');
+    // API-level probe of the server-authoritative flow: quote → initialize →
+    // (test-mode) settlement → tracking.
+    const productsRes = await request.get('/api/products');
     const { data: products } = await productsRes.json();
-    const realProduct = products[0];
+    const realProduct = (products as any[]).find((p: any) => p.inStock && p.price > 0) || products[0];
 
-    // Create an order via the test checkout API directly (API-level probe)
-    const testItems = [{ id: realProduct._id, name: realProduct.name, price: realProduct.price, quantity: 1, size: realProduct.sizes?.[0] ?? 'M' }];
-    const res = await request.post('/api/test/checkout', {
+    const quoteRes = await request.post('/api/checkout/quote', {
       data: {
-        reference: `CRL-PROBE-${Date.now()}`,
-        amount: 130,
+        items: [{ id: realProduct._id, quantity: 1, size: realProduct.sizes?.[0] ?? 'M', color: realProduct.colors?.[0]?.name ?? '' }],
         currency: 'USD',
-        customer: CUSTOMER,
-        items: testItems,
+        country: CUSTOMER.country,
+        express: false,
       },
     });
+    expect(quoteRes.ok()).toBeTruthy();
+    const quote = (await quoteRes.json()).data;
+    expect(quote.total).toBeGreaterThan(0);
 
-    // In E2E_TEST_MODE the server sets this env; if not set the route returns 404
-    if (res.status() === 404) {
-      console.warn('API probe skipped: E2E_TEST_MODE not set server-side for this request context');
-      return;
-    }
+    const initRes = await request.post('/api/checkout/initialize', {
+      data: { quoteId: quote.id, customer: { ...CUSTOMER, zipCode: '' } },
+    });
+    expect(initRes.ok()).toBeTruthy();
 
-    expect(res.ok()).toBeTruthy();
-    const payload = await res.json();
-    expect(payload.success).toBe(true);
-    const orderNumber = payload.data.orderNumber;
-    expect(orderNumber).toBeTruthy();
+    const settleRes = await request.post('/api/test/checkout', { data: { quoteId: quote.id } });
+    expect(settleRes.ok()).toBeTruthy();
+    const orderNumber = (await settleRes.json()).data.orderNumber;
+    expect(orderNumber).toBe(quote.reference);
 
-    // Track it
     const trackRes = await request.post('/api/orders/track', {
       data: { orderNumber, email: CUSTOMER.email },
     });
@@ -257,12 +255,12 @@ test.describe('Shopping cart → checkout → order confirmation flow', () => {
     await page.reload();
 
     // Should show empty cart state (not the checkout form)
-    await expect(page.getByText(/your cart is empty/i)).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByText(/your bag is empty/i)).toBeVisible({ timeout: 5_000 });
     await expect(page.getByRole('button', { name: /start shopping/i })).toBeVisible();
   });
 
   test('checkout form validation: missing fields shows error', async ({ page }) => {
-    const productsRes = await page.request.get('/api/admin/products');
+    const productsRes = await page.request.get('/api/products');
     const { data: products } = await productsRes.json();
     const product = products[0];
 
@@ -288,15 +286,20 @@ test.describe('Shopping cart → checkout → order confirmation flow', () => {
     await page.goto('/checkout');
     await expect(page.getByRole('heading', { name: /checkout/i })).toBeVisible({ timeout: 10_000 });
 
-    // Click Place Order without filling anything
-    await page.getByRole('button', { name: /place order/i }).click();
+    // Until a delivery country is chosen there is no server quote, so the
+    // order cannot be placed at all.
+    const placeOrder = page.getByRole('button', { name: /place order/i });
+    await expect(placeOrder).toBeDisabled();
+    await expect(page.getByText(/select your delivery country/i)).toBeVisible();
 
-    // Should show a toast or error (not navigate away)
+    // With a country (and so a quote) but no name, the browser's own
+    // validation stops the submit and the page stays put.
+    const country = page.locator('select[name="country"]');
+    await expect(country).toBeEnabled({ timeout: 15_000 });
+    await country.selectOption('NG');
+    await expect(placeOrder).toBeEnabled({ timeout: 20_000 });
+    await placeOrder.click();
     await expect(page).toHaveURL(/\/checkout/);
-    // Either a toast message or inline error should appear
-    const toastOrError = page
-      .locator('text=/fill in all required fields/i')
-      .or(page.locator('[role="alert"]'));
-    await expect(toastOrError.first()).toBeVisible({ timeout: 5_000 });
+    expect(await page.locator('input[name="firstName"]').evaluate((el: HTMLInputElement) => el.validity.valid)).toBe(false);
   });
 });

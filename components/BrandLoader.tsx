@@ -1,3 +1,4 @@
+import PageLoadingState from './PageLoadingState';
 import ZibaraPlaceholder from './ZibaraPlaceholder';
 
 interface BrandLoaderProps {
@@ -17,8 +18,12 @@ export default function BrandLoader({
   fullScreen = true,
   className = 'w-40 md:w-56',
 }: BrandLoaderProps) {
-  const content = (
-    <div className={`${className} aspect-[4/5] animate-pulse`}>
+  // The full-screen loader is the shared route loader, so every loading
+  // screen on the site is the same element and swaps without a flicker.
+  if (fullScreen) return <PageLoadingState label={`Loading ${label}`.trim()} />;
+
+  return (
+    <div className={`${className} aspect-[4/5] animate-pulse motion-reduce:animate-none`}>
       <ZibaraPlaceholder
         label={label}
         sublabel={sublabel}
@@ -26,16 +31,6 @@ export default function BrandLoader({
         variant={variant}
         className="w-full h-full rounded-sm border border-zibara-cream/10"
       />
-    </div>
-  );
-
-  if (!fullScreen) {
-    return content;
-  }
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-zibara-black">
-      {content}
     </div>
   );
 }

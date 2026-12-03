@@ -8,7 +8,7 @@ export async function GET() {
     await connectDB();
     
     // Get the single size guide document (there's only one)
-    let sizeGuide = await SizeGuide.findOne({});
+    const sizeGuide = await SizeGuide.findOne({});
     
     // If no size guide exists, return default structure
     if (!sizeGuide) {

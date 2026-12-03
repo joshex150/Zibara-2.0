@@ -8,6 +8,7 @@ import { useCart } from '@/context/CartContext';
 import { useData } from '@/context/DataContext';
 import { useRouter } from 'next/navigation';
 import gsap from 'gsap';
+import { lockPageScroll } from '@/lib/scrollLock';
 
 const navLinks = [
   { href: '/shop',        label: 'Shop'        },
@@ -34,6 +35,9 @@ export default function Header() {
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 40);
+    // Read the position straight away: a page restored mid-scroll must not
+    // flash the transparent header before the first scroll event.
+    onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
@@ -49,9 +53,8 @@ export default function Header() {
   }, [pathname]);
 
   useEffect(() => {
-    if (menuOpen) document.body.style.overflow = 'hidden';
-    else          document.body.style.overflow = '';
-    return () => { document.body.style.overflow = ''; };
+    if (!menuOpen) return;
+    return lockPageScroll();
   }, [menuOpen]);
 
   const openMenu = () => {
@@ -92,6 +95,9 @@ export default function Header() {
             ? 'bg-zibara-black/95 backdrop-blur-sm border-zibara-cream/10'
             : 'bg-gradient-to-b from-zibara-black/85 via-zibara-black/45 to-transparent'
         }`}
+        // Its own view-transition group keeps the header solid and still while
+        // the page beneath it cross-fades (see globals.css).
+        style={{ viewTransitionName: 'site-header' }}
       >
              {/* Announcement bar */}
              <div className="hidden md:block">

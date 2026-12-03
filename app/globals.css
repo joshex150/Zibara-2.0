@@ -24,6 +24,12 @@
     unicode-bidi: isolate;
   }
 
+  html {
+    /* Keeps the scrollbar's space reserved, so locking scroll for an overlay
+       never shifts the page sideways. */
+    scrollbar-gutter: stable;
+  }
+
   html,
   body {
     max-width: 100%;
@@ -85,6 +91,111 @@
     outline-offset: 3px;
     box-shadow: 0 0 0 4px rgba(3, 3, 3, 0.85);
   }
+}
+
+/* ── ADMIN FORM CONTROLS ──────────────────────── */
+/* The admin's form fields share one editorial look. Every selector is wrapped
+   in :where() so it carries zero specificity: any utility class on a field
+   (Tailwind) still wins, and storefront fields are never touched. */
+:where([data-admin]) :where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="color"], [type="range"], [type="hidden"]), textarea, select) {
+  min-height: 2.75rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid rgba(239, 239, 201, 0.18);
+  background-color: rgba(10, 8, 6, 0.9);
+  color: var(--zibara-cream);
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease, opacity 150ms ease;
+}
+
+:where([data-admin]) :where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="color"], [type="range"], [type="hidden"]), select) {
+  line-height: 1.25rem;
+}
+
+:where([data-admin]) :where(input, textarea, select):where(:hover:not(:disabled)) {
+  border-color: rgba(239, 239, 201, 0.35);
+}
+
+:where([data-admin]) :where(input, textarea, select):where(:focus) {
+  border-color: var(--zibara-gold);
+  box-shadow: 0 0 0 3px rgba(201, 169, 110, 0.18);
+}
+
+:where([data-admin]) :where(input, textarea)::placeholder {
+  color: rgba(239, 239, 201, 0.38);
+  opacity: 1;
+}
+
+:where([data-admin]) :where(input, textarea, select):where(:disabled) {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+:where([data-admin]) :where(select) {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 2.5rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23efefc9' stroke-opacity='0.7' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 1rem;
+  cursor: pointer;
+}
+
+:where([data-admin]) :where(select option) {
+  background-color: var(--zibara-deep);
+  color: var(--zibara-cream);
+}
+
+:where([data-admin]) :where(input[type="checkbox"], input[type="radio"]) {
+  -webkit-appearance: none;
+  appearance: none;
+  display: inline-grid;
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: 0 0 1.125rem;
+  place-content: center;
+  padding: 0;
+  border: 1px solid rgba(239, 239, 201, 0.45);
+  background-color: transparent;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+:where([data-admin]) :where(input[type="radio"]) {
+  border-radius: 9999px;
+}
+
+:where([data-admin]) :where(input[type="checkbox"])::before {
+  width: 0.3rem;
+  height: 0.58rem;
+  content: "";
+  border: solid var(--zibara-black);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-0.05rem) rotate(45deg) scale(0);
+  transition: transform 120ms ease-in-out;
+}
+
+:where([data-admin]) :where(input[type="radio"])::before {
+  width: 0.5rem;
+  height: 0.5rem;
+  content: "";
+  border-radius: 9999px;
+  background-color: var(--zibara-black);
+  transform: scale(0);
+  transition: transform 120ms ease-in-out;
+}
+
+:where([data-admin]) :where(input[type="checkbox"], input[type="radio"]):where(:checked) {
+  border-color: var(--zibara-cream);
+  background-color: var(--zibara-cream);
+}
+
+:where([data-admin]) :where(input[type="checkbox"]):where(:checked)::before,
+:where([data-admin]) :where(input[type="radio"]):where(:checked)::before {
+  transform: translateY(-0.05rem) rotate(45deg) scale(1);
+}
+
+:where([data-admin]) :where(input[type="radio"]):where(:checked)::before {
+  transform: scale(1);
 }
 
 /* ── SKIP-TO-CONTENT ──────────────────────────── */
@@ -151,32 +262,6 @@ body:has(#zibara-preloader)::-webkit-scrollbar {
   overflow: hidden;
 }
 
-#zibara-preloader .preloader-bar {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  height: 1px;
-  width: 100%;
-  background: rgba(239, 239, 201, 0.55);
-  transform-origin: left;
-  transform: scaleX(0);
-}
-
-#zibara-preloader .preloader-wordmark {
-  font-family: var(--font-cormorant), serif;
-  font-size: clamp(2.5rem, 8vw, 7rem);
-  font-weight: 300;
-  letter-spacing: 0.3em;
-  color: var(--zibara-cream);
-  text-transform: uppercase;
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
-}
-
-#zibara-preloader .preloader-wordmark span {
-  display: inline-block;
-  transform: translateY(110%);
-}
-
 /* ── ANIMATED TEXT CLIPPING ───────────────────── */
 .line-wrap {
   overflow: hidden;
@@ -186,10 +271,10 @@ body:has(#zibara-preloader)::-webkit-scrollbar {
 /* ── HORIZONTAL MARQUEE ───────────────────────── */
 @keyframes marquee {
   from {
-    transform: translateX(0);
+    transform: translate3d(0, 0, 0);
   }
   to {
-    transform: translateX(-50%);
+    transform: translate3d(-50%, 0, 0);
   }
 }
 
@@ -198,6 +283,7 @@ body:has(#zibara-preloader)::-webkit-scrollbar {
   width: max-content;
   animation: marquee 30s linear infinite;
   will-change: transform;
+  backface-visibility: hidden;
 }
 
 /* ── PAGE TRANSITIONS ─────────────────────────── */
@@ -207,20 +293,39 @@ body:has(#zibara-preloader)::-webkit-scrollbar {
 }
 
 ::view-transition-old(root) {
-  animation: zibara-out 0.38s cubic-bezier(0.55, 0, 0.28, 1) forwards;
+  animation: zibara-page-out 0.38s cubic-bezier(0.55, 0, 0.28, 1) forwards;
 }
 ::view-transition-new(root) {
-  animation: zibara-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: zibara-page-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-@keyframes zibara-out {
+/* The full-viewport page loader must never be rendered semi-transparent while
+   a route transition plays, or the outgoing page bleeds through it. It joins
+   the transition as its own group and appears opaque immediately; when a
+   navigation leaves a loader behind, the default fade-out still applies. */
+::view-transition-new(page-loader) {
+  animation: none;
+}
+
+/* The header is the same on every page, so it stays put and solid while the
+   page beneath it cross-fades instead of ghosting with the old page. */
+::view-transition-group(site-header),
+::view-transition-new(site-header) {
+  animation: none;
+}
+
+::view-transition-old(site-header) {
+  display: none;
+}
+
+@keyframes zibara-page-out {
   to {
     opacity: 0;
     transform: translateY(6px);
   }
 }
 
-@keyframes zibara-in {
+@keyframes zibara-page-in {
   from {
     opacity: 0;
     transform: translateY(10px);
@@ -241,6 +346,20 @@ body:has(#zibara-preloader)::-webkit-scrollbar {
 .h-screen {
   height: 100vh;
   height: 100dvh;
+}
+
+/* ── PARALLAX ─────────────────────────────────── */
+/* Parallax media is pre-scaled in the server-rendered HTML (CSS variables set
+   by ParallaxHero/ParallaxImage via lib/parallaxCover) so the image never
+   paints at natural size and then snaps ("blinks") to the GSAP cover-scale
+   after hydration. GSAP writes an identical inline transform on init, which
+   takes precedence from then on. Reduced-motion users never get the parallax,
+   so they keep the untransformed image — hence the media query. */
+@media (prefers-reduced-motion: no-preference) {
+  .parallax-media {
+    transform: translate3d(0, var(--parallax-shift, 0%), 0)
+      scale(var(--parallax-scale, 1));
+  }
 }
 
 /* ── UTILITY ──────────────────────────────────── */
@@ -296,4 +415,84 @@ select {
 }
 .animate-scaleIn {
   animation: scaleIn 0.4s ease-out forwards;
+}
+
+/* ── HERO CTA ENTRY ───────────────────────────── */
+/* Applied only on the first mount per full page load (HeroCollectionCta gates
+   the class), so back-nav remounts never re-animate. Children stagger in with
+   a soft rise. */
+@keyframes hero-cta-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hero-cta-enter > * {
+  animation: hero-cta-rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hero-cta-enter > *:nth-child(2) {
+  animation-delay: 110ms;
+}
+
+.hero-cta-enter > *:nth-child(3) {
+  animation-delay: 220ms;
+}
+
+.hero-cta-enter > *:nth-child(4) {
+  animation-delay: 330ms;
+}
+
+/* ── STOREFRONT CHECKBOX ──────────────────────── */
+/* Square, hairline, cream-on-black — the native box is a bright white tile
+   that breaks the editorial palette. */
+.zibara-check {
+  -webkit-appearance: none;
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 1rem;
+  border: 1px solid rgba(239, 239, 201, 0.45);
+  background: transparent;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+.zibara-check::before {
+  content: "";
+  width: 0.28rem;
+  height: 0.52rem;
+  border: solid var(--zibara-black);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-0.05rem) rotate(45deg) scale(0);
+  transition: transform 120ms ease-in-out;
+}
+.zibara-check:checked {
+  border-color: var(--zibara-cream);
+  background: var(--zibara-cream);
+}
+.zibara-check:checked::before {
+  transform: translateY(-0.05rem) rotate(45deg) scale(1);
+}
+.zibara-check:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+/* ── PRICES ───────────────────────────────────── */
+/* Prices wait for the visitor's currency, which is known only in the browser.
+   They ease in once when it first resolves in a page load instead of popping;
+   afterwards (client navigation) the flag is already set, so they never
+   re-fade. Space for them is always held, so nothing moves. */
+.price-text {
+  transition: opacity 0.3s ease-out;
+}
+html:not([data-currency-ready]) .price-text {
+  opacity: 0;
 }

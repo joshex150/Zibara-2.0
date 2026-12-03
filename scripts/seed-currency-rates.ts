@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import './load-env';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -39,6 +40,8 @@ const CurrencyRateSchema = new mongoose.Schema({
     type: Boolean,
     default: true,
   },
+  isDefault: { type: Boolean, default: false },
+  decimalPlaces: { type: Number, min: 0, max: 4, default: 2 },
   createdAt: {
     type: Date,
     default: Date.now,
@@ -74,6 +77,8 @@ async function seedCurrencyRates() {
         symbol: '$',
         rate: 1,
         isActive: true,
+        isDefault: true,
+        decimalPlaces: 2,
       },
       {
         code: 'NGN',
@@ -81,6 +86,8 @@ async function seedCurrencyRates() {
         symbol: '₦',
         rate: 1500,
         isActive: true,
+        isDefault: false,
+        decimalPlaces: 0,
       },
     ];
 

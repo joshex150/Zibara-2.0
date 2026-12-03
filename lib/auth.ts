@@ -5,7 +5,7 @@ import connectDB from './mongodb';
 import Admin from '@/models/Admin';
 
 export const authOptions: NextAuthOptions = {
-  secret: process.env.NEXTAUTH_SECRET || 'fallback-secret-for-development-only',
+  secret: process.env.NEXTAUTH_SECRET,
   providers: [
     CredentialsProvider({
       name: 'Credentials',
@@ -14,6 +14,7 @@ export const authOptions: NextAuthOptions = {
         password: { label: "Password", type: "password" }
       },
       async authorize(credentials) {
+        if (!process.env.NEXTAUTH_SECRET) throw new Error('Authentication is not configured');
         if (!credentials?.email || !credentials?.password) {
           throw new Error('Please enter email and password');
         }

@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Plus, Edit2, Trash2, Save, X, ArrowLeft } from 'lucide-react';
 import BrandLoader from '@/components/BrandLoader';
+import { formatMoney } from '@/lib/money';
 import toast from 'react-hot-toast';
 
 interface CurrencyRate {
@@ -14,7 +15,10 @@ interface CurrencyRate {
   name: string;
   symbol: string;
   rate: number;
+  pricingRate?: number | null;
   isActive: boolean;
+  isDefault: boolean;
+  decimalPlaces: number;
 }
 
 export default function CurrencyManagement() {
@@ -29,7 +33,13 @@ export default function CurrencyManagement() {
     symbol: '',
     rate: 1,
     isActive: true,
+    isDefault: false,
+    decimalPlaces: 2,
   });
+  // The saved NGN row, kept apart from the table so unsaved row edits are
+  // never sent along with the naira pricing rate.
+  const [naira, setNaira] = useState<CurrencyRate | null>(null);
+  const [pricingRate, setPricingRate] = useState('');
   const [showAddForm, setShowAddForm] = useState(false);
 
   useEffect(() => {
@@ -44,13 +54,28 @@ export default function CurrencyManagement() {
     try {
       const response = await fetch('/api/admin/currency');
       const data = await response.json();
-      if (data.success) setRates(data.rates);
+      if (data.success) {
+        setRates(data.rates);
+        const savedNaira = data.rates.find((rate: CurrencyRate) => rate.code === 'NGN') || null;
+        setNaira(savedNaira);
+        setPricingRate(savedNaira?.pricingRate ? String(savedNaira.pricingRate) : '');
+      }
     } catch (error) {
       console.error('Error fetching currency rates:', error);
       toast.error('Failed to fetch currency rates');
     } finally {
       setLoading(false);
     }
+  };
+
+  const savePricingRate = async () => {
+    if (!naira) return;
+    const value = pricingRate.trim();
+    if (value && !(Number(value) > 0)) {
+      toast.error('Enter a rate above zero, or leave it blank to use the market rate.');
+      return;
+    }
+    await handleSave({ ...naira, pricingRate: value ? Number(value) : null });
   };
 
   const handleSave = async (rate: CurrencyRate) => {
@@ -97,7 +122,7 @@ export default function CurrencyManagement() {
       return;
     }
     await handleSave(newCurrency);
-    setNewCurrency({ code: '', name: '', symbol: '', rate: 1, isActive: true });
+    setNewCurrency({ code: '', name: '', symbol: '', rate: 1, isActive: true, isDefault: false, decimalPlaces: 2 });
     setShowAddForm(false);
   };
 
@@ -134,12 +159,53 @@ export default function CurrencyManagement() {
           </button>
         </div>
 
+        {/* Naira pricing rate */}
+        <div className="mb-6 border border-zibara-cream/10 bg-zibara-deep p-5 md:p-8">
+          <p className="text-[9px] tracking-[0.5em] font-mono text-zibara-cream/55 uppercase mb-2">Naira-priced products</p>
+          <p className="text-[11px] font-mono leading-relaxed text-zibara-cream/65 max-w-2xl">
+            Customers paying in any other currency are charged a naira price converted at this rate, so a lower rate charges them more. Products priced in dollars are not affected.
+          </p>
+          {naira ? (() => {
+            const effectiveRate = Number(pricingRate) > 0 ? Number(pricingRate) : naira.rate;
+            return (
+              <>
+                <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-end">
+                  <label className="block">
+                    <span className="block text-[9px] font-mono uppercase tracking-[0.35em] text-zibara-cream/55 mb-2">Naira per $1</span>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={pricingRate}
+                      onChange={(e) => setPricingRate(e.target.value)}
+                      placeholder={`${naira.rate} (market)`}
+                      className="w-full px-3 py-2 border border-zibara-cream/35 bg-zibara-black/40 text-zibara-cream text-sm focus:outline-none focus:ring-2 focus:ring-zibara-gold/50 sm:w-56"
+                    />
+                  </label>
+                  <button
+                    onClick={savePricingRate}
+                    className="flex items-center justify-center gap-2 px-5 py-2.5 bg-zibara-crimson text-zibara-cream text-[10px] font-mono uppercase tracking-[0.3em] hover:bg-zibara-blood transition-colors"
+                  >
+                    <Save size={12} />
+                    Save
+                  </button>
+                </div>
+                <p className="mt-3 text-[10px] font-mono text-zibara-cream/45">
+                  Leave blank to use the market rate from the NGN row (₦{naira.rate.toLocaleString('en-US')} per $1). At ₦{effectiveRate.toLocaleString('en-US')} per $1, a ₦100,000 piece costs {formatMoney(100_000 / effectiveRate, 'USD', 2)}.
+                </p>
+              </>
+            );
+          })() : (
+            <p className="mt-4 text-[11px] font-mono text-zibara-cream/65">Add the NGN currency below first. Naira prices are converted from its rate.</p>
+          )}
+        </div>
+
         <div className="border border-zibara-cream/10 bg-zibara-deep p-5 md:p-8">
           {/* Add New Currency Form */}
           {showAddForm && (
             <div className="mb-8 p-5 border border-zibara-cream/8 bg-zibara-black/20">
               <p className="text-[9px] tracking-[0.5em] font-mono text-zibara-cream/55 uppercase mb-4">Add New Currency</p>
-              <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-6 gap-4">
                 <div>
                   <label className="block text-[9px] font-mono uppercase tracking-[0.35em] text-zibara-cream/55 mb-2">Code *</label>
                   <input
@@ -173,6 +239,21 @@ export default function CurrencyManagement() {
                   />
                 </div>
                 <div>
+                  <label className="block text-[9px] font-mono uppercase tracking-[0.35em] text-zibara-cream/55 mb-2">Decimals</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="4"
+                    value={newCurrency.decimalPlaces}
+                    onChange={(e) => setNewCurrency({ ...newCurrency, decimalPlaces: Number(e.target.value) })}
+                    className="w-full px-3 py-2 border border-zibara-cream/35 bg-zibara-black/40 text-zibara-cream text-sm focus:outline-none focus:ring-2 focus:ring-zibara-gold/50"
+                  />
+                  <label className="mt-2 flex items-center gap-2 text-[9px] font-mono uppercase tracking-[0.3em] text-zibara-cream/55">
+                    <input type="checkbox" checked={newCurrency.isDefault} onChange={(e) => setNewCurrency({ ...newCurrency, isDefault: e.target.checked })} />
+                    Default
+                  </label>
+                </div>
+                <div>
                   <label className="block text-[9px] font-mono uppercase tracking-[0.35em] text-zibara-cream/55 mb-2">Rate (to USD) *</label>
                   <input
                     type="number"
@@ -195,7 +276,7 @@ export default function CurrencyManagement() {
                   <button
                     onClick={() => {
                       setShowAddForm(false);
-                      setNewCurrency({ code: '', name: '', symbol: '', rate: 1, isActive: true });
+                      setNewCurrency({ code: '', name: '', symbol: '', rate: 1, isActive: true, isDefault: false, decimalPlaces: 2 });
                     }}
                     className="p-2 border border-zibara-cream/25 text-zibara-cream/65 hover:border-zibara-cream/50 hover:text-zibara-cream transition-colors"
                   >
@@ -269,6 +350,10 @@ export default function CurrencyManagement() {
                             <option value="active">Active</option>
                             <option value="inactive">Inactive</option>
                           </select>
+                          <label className="mt-2 flex items-center gap-1.5 text-[9px] font-mono uppercase tracking-[0.25em] text-zibara-cream/55">
+                            <input type="checkbox" checked={rate.isDefault} onChange={(e) => setRates(rates.map(r => r._id === rate._id ? { ...r, isDefault: e.target.checked, isActive: e.target.checked || r.isActive } : r))} />
+                            Default
+                          </label>
                         </td>
                         <td className="py-3 px-4">
                           <div className="flex items-center justify-end gap-2">
@@ -301,7 +386,7 @@ export default function CurrencyManagement() {
                               ? 'border border-zibara-cream/20 text-zibara-cream/65'
                               : 'border border-zibara-cream/10 text-zibara-cream/35'
                           }`}>
-                            {rate.isActive ? 'Active' : 'Inactive'}
+                            {rate.isActive ? 'Active' : 'Inactive'}{rate.isDefault ? ' · Default' : ''}
                           </span>
                         </td>
                         <td className="py-3 px-4">

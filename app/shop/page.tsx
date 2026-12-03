@@ -4,18 +4,26 @@ import React, { Suspense, useState } from 'react';
 import { Link } from 'next-view-transitions';
 import { useSearchParams } from 'next/navigation';
 import { useData } from '@/context/DataContext';
-import { useCurrency } from '@/context/CurrencyContext';
 import AnimatedHeading from '@/components/AnimatedHeading';
 import ProductCardMedia from '@/components/ProductCardMedia';
-import BrandLoader from '@/components/BrandLoader';
+import ProductPrice from '@/components/ProductPrice';
+import Reveal from '@/components/Reveal';
+import PageLoadingState from '@/components/PageLoadingState';
+import { useIsomorphicLayoutEffect } from '@/lib/useIsomorphicLayoutEffect';
 
-function ShopContent() {
+// The search query only exists in the browser, so reading it during render
+// would make the static page ship its loader instead of the catalogue. It is
+// read here, out of the way, and handed to the page before the browser paints.
+function SearchQuery({ onChange }: { onChange: (query: string) => void }) {
+  const query = useSearchParams().get('q')?.trim() ?? '';
+  useIsomorphicLayoutEffect(() => onChange(query), [onChange, query]);
+  return null;
+}
+
+function ShopContent({ query }: { query: string }) {
   const { products, productsLoading } = useData();
-  const { formatPrice } = useCurrency();
-  const searchParams = useSearchParams();
   const [activeCategory, setActiveCategory] = useState<string>('all');
 
-  const query = searchParams.get('q')?.trim() ?? '';
   const normalizedQuery = query.toLowerCase();
 
   const categoryNames = ['all', ...Array.from(new Set(products.map(p => p.category))).filter(Boolean)];
@@ -30,7 +38,7 @@ function ShopContent() {
     return matchesQuery && matchesCategory;
   });
 
-  if (productsLoading) return <BrandLoader label="Collection" sublabel="ZIBARASTUDIO" tone="crimson" />;
+  if (productsLoading) return <PageLoadingState label="Loading the collection" />;
 
   return (
     <div className="min-h-screen bg-zibara-black text-zibara-cream pt-28 md:pt-32">
@@ -112,14 +120,17 @@ function ShopContent() {
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-10 pb-24">
                 {filteredProducts.map((product, i) => (
                   <React.Fragment key={product._id}>
+                    <Reveal delay={(i % 4) * 90}>
                     <Link
                       href={`/product/${product._id}`}
-                      className="group"
+                      className="group block"
                     >
                       {/* Image */}
                       <ProductCardMedia
                         product={product}
                         className="aspect-[3/4] mb-3"
+                        sizes="(min-width: 1024px) 22vw, (min-width: 768px) 33vw, 50vw"
+                        priority={i < 4}
                         showNew={i < 4}
                       />
 
@@ -133,11 +144,10 @@ function ShopContent() {
                             {product.category}
                           </p>
                         )}
-                        <p className="text-[11px] md:text-xs font-mono text-zibara-cream/90 pt-0.5">
-                          {formatPrice(product.price)}
-                        </p>
+                        <ProductPrice product={product} className="text-[11px] md:text-xs font-mono text-zibara-cream/90 pt-0.5" />
                       </div>
                     </Link>
+                    </Reveal>
                     {(i + 1) % 6 === 0 && i < filteredProducts.length - 1 && (
                       <div className="col-span-2 md:col-span-3 lg:col-span-4 py-10 border-t border-b border-zibara-cream/5 my-2">
                         <p className="text-center font-display font-light italic text-[clamp(1.1rem,2.2vw,1.8rem)] text-zibara-cream/55 tracking-wide"
@@ -157,14 +167,14 @@ function ShopContent() {
   );
 }
 
-function LoadingFallback() {
-  return <BrandLoader label="Collection" sublabel="ZIBARASTUDIO" tone="crimson" />;
-}
-
 export default function ShopPage() {
+  const [query, setQuery] = useState('');
   return (
-    <Suspense fallback={<LoadingFallback />}>
-      <ShopContent />
-    </Suspense>
+    <>
+      <Suspense fallback={null}>
+        <SearchQuery onChange={setQuery} />
+      </Suspense>
+      <ShopContent query={query} />
+    </>
   );
 }

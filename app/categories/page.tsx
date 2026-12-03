@@ -3,14 +3,14 @@
 import React from 'react';
 import { Link } from 'next-view-transitions';
 import { useData } from '@/context/DataContext';
-import { useCurrency } from '@/context/CurrencyContext';
 import AnimatedHeading from '@/components/AnimatedHeading';
 import ProductCardMedia from '@/components/ProductCardMedia';
-import BrandLoader from '@/components/BrandLoader';
+import ProductPrice from '@/components/ProductPrice';
+import PageLoadingState from '@/components/PageLoadingState';
+import Reveal from '@/components/Reveal';
 
 export default function CategoryPage() {
   const { products, productsLoading, categories, categoriesLoading } = useData();
-  const { formatPrice } = useCurrency();
 
   const groupedProducts = categories
     .filter(cat => cat.isActive)
@@ -20,7 +20,7 @@ export default function CategoryPage() {
     }))
     .filter(group => group.products.length > 0);
 
-  if (productsLoading || categoriesLoading) return <BrandLoader label="Categories" sublabel="ZIBARASTUDIO" tone="olive" />;
+  if (productsLoading || categoriesLoading) return <PageLoadingState label="Loading categories" />;
 
   return (
     <div className="min-h-screen bg-zibara-black text-zibara-cream pt-24 md:pt-28">
@@ -54,12 +54,14 @@ export default function CategoryPage() {
         {groupedProducts.map(({ category, products: catProducts }) => (
           <section key={category._id} id={category.slug} className="mb-20 scroll-mt-24">
             <div className="flex items-baseline justify-between mb-8 border-b border-zibara-cream/5 pb-4">
-              <h2
+              <AnimatedHeading
+                tag="h2"
+                onScroll
                 className="font-display font-light text-[clamp(1.5rem,3vw,2.5rem)] uppercase text-zibara-cream"
-                style={{ fontFamily: 'var(--font-cormorant), serif' }}
+                style={{ fontFamily: 'var(--font-cormorant), serif' } as React.CSSProperties}
               >
                 {category.name}
-              </h2>
+              </AnimatedHeading>
               <span className="text-[9px] tracking-widest font-mono text-zibara-cream/65 uppercase">
                 {catProducts.length} piece{catProducts.length !== 1 ? 's' : ''}
               </span>
@@ -67,18 +69,21 @@ export default function CategoryPage() {
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-5">
               {catProducts.map((product, i) => (
-                <Link key={product._id} href={`/product/${product._id}`} className="group [view-transition-name:none]">
-                  <ProductCardMedia
-                    product={product}
-                    sublabel={category.name}
-                    variant="default"
-                    tone={i % 2 === 0 ? 'olive' : 'espresso'}
-                    className="aspect-[3/4] mb-3"
-                    showNew={i === 0}
-                  />
-                  <p className="text-[10px] uppercase tracking-wider font-mono text-zibara-cream/80 mb-0.5">{product.name}</p>
-                  <p className="text-[11px] font-mono text-zibara-cream">{formatPrice(product.price)}</p>
-                </Link>
+                <Reveal key={product._id} delay={(i % 4) * 90}>
+                  <Link href={`/product/${product._id}`} className="group block">
+                    <ProductCardMedia
+                      product={product}
+                      sublabel={category.name}
+                      variant="default"
+                      tone={i % 2 === 0 ? 'olive' : 'espresso'}
+                      className="aspect-[3/4] mb-3"
+                      sizes="(min-width: 768px) 25vw, 50vw"
+                      showNew={i === 0}
+                    />
+                    <p className="text-[10px] uppercase tracking-wider font-mono text-zibara-cream/80 mb-0.5">{product.name}</p>
+                    <ProductPrice product={product} className="text-[11px] font-mono text-zibara-cream" />
+                  </Link>
+                </Reveal>
               ))}
             </div>
           </section>

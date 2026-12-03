@@ -9,7 +9,10 @@ export default function AdminLayout({
 }) {
   return (
     <SessionProvider>
-      {children}
+      {/* data-admin scopes the admin form-control styles in globals.css. */}
+      <div data-admin className="contents">
+        {children}
+      </div>
     </SessionProvider>
   );
 }

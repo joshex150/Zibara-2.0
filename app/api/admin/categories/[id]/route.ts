@@ -1,138 +1,61 @@
-import { NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { NextRequest } from 'next/server';
+import { isValidObjectId } from 'mongoose';
 import connectDB from '@/lib/mongodb';
 import Category from '@/models/Category';
 import Product from '@/models/Product';
+import { requireAdmin } from '@/lib/adminAuth';
+import { ApiError, handleApiError, parseJson, success } from '@/lib/api';
+import { categoryUpdateSchema } from '@/lib/schemas';
+import { revalidateTag } from 'next/cache';
 
-// GET single category
-export async function GET(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+type Context = { params: Promise<{ id: string }> };
+async function validId(context: Context) {
+  const { id } = await context.params;
+  if (!isValidObjectId(id)) throw new ApiError(400, 'Invalid category identifier.', 'VALIDATION_ERROR');
+  return id;
+}
+const slugify = (value: string) => value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+
+export async function GET(request: NextRequest, context: Context) {
+  const authError = await requireAdmin(request); if (authError) return authError;
   try {
-    const session = await getServerSession(authOptions);
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const { id } = await params;
     await connectDB();
-    const category = await Category.findById(id);
-
-    if (!category) {
-      return NextResponse.json(
-        { success: false, error: 'Category not found' },
-        { status: 404 }
-      );
-    }
-
-    return NextResponse.json({ success: true, data: category });
-  } catch (error) {
-    console.error('Error fetching category:', error);
-    return NextResponse.json(
-      { success: false, error: 'Failed to fetch category' },
-      { status: 500 }
-    );
-  }
+    const category = await Category.findById(await validId(context)).lean();
+    if (!category) throw new ApiError(404, 'Category not found.', 'NOT_FOUND');
+    return success(category);
+  } catch (error) { return handleApiError(error, 'admin.categories.read_failed'); }
 }
 
-// PUT update category
-export async function PUT(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function PUT(request: NextRequest, context: Context) {
+  const authError = await requireAdmin(request); if (authError) return authError;
   try {
-    const session = await getServerSession(authOptions);
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const { id } = await params;
+    const body = await parseJson(request, categoryUpdateSchema);
     await connectDB();
-    const body = await request.json();
-
-    // Get old category name before update
-    const oldCategory = await Category.findById(id);
-    if (!oldCategory) {
-      return NextResponse.json(
-        { success: false, error: 'Category not found' },
-        { status: 404 }
-      );
+    const id = await validId(context);
+    const current = await Category.findById(id);
+    if (!current) throw new ApiError(404, 'Category not found.', 'NOT_FOUND');
+    const update = { ...body, ...(body.name ? { slug: slugify(body.name) } : {}), updatedAt: new Date() };
+    const category = await Category.findByIdAndUpdate(id, { $set: update }, { returnDocument: 'after', runValidators: true });
+    if (body.name && body.name !== current.name) {
+      await Product.updateMany({ category: current.name }, { $set: { category: body.name, updatedAt: new Date() } });
     }
-
-    // Generate new slug if name changed
-    if (body.name && body.name !== oldCategory.name) {
-      body.slug = body.name
-        .toLowerCase()
-        .trim()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/(^-|-$)/g, '');
-
-      // Update all products with old category name to new name
-      await Product.updateMany(
-        { category: oldCategory.name },
-        { category: body.name }
-      );
-    }
-
-    body.updatedAt = new Date();
-    const category = await Category.findByIdAndUpdate(id, body, { new: true });
-
-    return NextResponse.json({ success: true, data: category });
-  } catch (error: any) {
-    console.error('Error updating category:', error);
-    if (error.code === 11000) {
-      return NextResponse.json(
-        { success: false, error: 'Category with this name already exists' },
-        { status: 400 }
-      );
-    }
-    return NextResponse.json(
-      { success: false, error: 'Failed to update category' },
-      { status: 500 }
-    );
-  }
+    revalidateTag('categories', { expire: 0 });
+    revalidateTag('products', { expire: 0 });
+    return success(category);
+  } catch (error) { return handleApiError(error, 'admin.categories.update_failed'); }
 }
 
-// DELETE category
-export async function DELETE(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function DELETE(request: NextRequest, context: Context) {
+  const authError = await requireAdmin(request); if (authError) return authError;
   try {
-    const session = await getServerSession(authOptions);
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const { id } = await params;
     await connectDB();
-
+    const id = await validId(context);
     const category = await Category.findById(id);
-    if (!category) {
-      return NextResponse.json(
-        { success: false, error: 'Category not found' },
-        { status: 404 }
-      );
-    }
-
-    // Check if any products use this category
+    if (!category) throw new ApiError(404, 'Category not found.', 'NOT_FOUND');
     const productCount = await Product.countDocuments({ category: category.name });
-    if (productCount > 0) {
-      return NextResponse.json(
-        { success: false, error: `Cannot delete category with ${productCount} product(s). Reassign products first.` },
-        { status: 400 }
-      );
-    }
-
-    await Category.findByIdAndDelete(id);
-    return NextResponse.json({ success: true, message: 'Category deleted' });
-  } catch (error) {
-    console.error('Error deleting category:', error);
-    return NextResponse.json(
-      { success: false, error: 'Failed to delete category' },
-      { status: 500 }
-    );
-  }
+    if (productCount) throw new ApiError(409, `Cannot delete a category used by ${productCount} product(s).`, 'CATEGORY_IN_USE');
+    await category.deleteOne();
+    revalidateTag('categories', { expire: 0 });
+    return success({ deleted: true });
+  } catch (error) { return handleApiError(error, 'admin.categories.delete_failed'); }
 }

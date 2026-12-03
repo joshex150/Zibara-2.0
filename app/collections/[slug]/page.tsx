@@ -3,15 +3,18 @@
 import { useParams } from 'next/navigation';
 import { Link } from 'next-view-transitions';
 import { ArrowLeft } from 'lucide-react';
-import { useCurrency } from '@/context/CurrencyContext';
 import { useData, Product } from '@/context/DataContext';
-import ProductImage from '@/components/ProductImage';
 import ProductCardMedia from '@/components/ProductCardMedia';
+import ProductPrice from '@/components/ProductPrice';
 import BrandLoader from '@/components/BrandLoader';
+import ParallaxHero from '@/components/ParallaxHero';
+import ParallaxImage from '@/components/ParallaxImage';
+import AnimatedHeading from '@/components/AnimatedHeading';
+import AnimatedText from '@/components/AnimatedText';
+import Reveal from '@/components/Reveal';
 
 export default function CollectionDetailPage() {
   const params = useParams();
-  const { formatPrice } = useCurrency();
   const { getCollection, collectionsLoading } = useData();
   const slug = typeof params.slug === 'string'
     ? params.slug
@@ -42,16 +45,17 @@ export default function CollectionDetailPage() {
   return (
     <div className="min-h-screen bg-zibara-black text-zibara-cream scroll-mt-32">
       {/* Hero Section */}
-      <div className="relative w-full h-[60vh] md:h-[70vh]">
-        <ProductImage
+      <div className="relative w-full h-[60vh] md:h-[70vh] overflow-hidden">
+        <ParallaxHero
           src={collection.coverImage}
-          name={collection.name}
+          alt={collection.name}
           sublabel={`${collection.season} ${collection.year}`}
           tone="crimson"
           variant="hero"
-          className="w-full h-full"
+          className="absolute inset-0"
+          sizes="100vw"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent pointer-events-none" />
         
         {/* Back Button */}
         <Link
@@ -66,15 +70,22 @@ export default function CollectionDetailPage() {
         <div className="absolute bottom-0 left-0 right-0 p-8 md:p-16">
           <div className="max-w-[1400px] mx-auto">
             <p className="text-[9px] tracking-[0.4em] font-mono text-zibara-cream/65 uppercase mb-3">{collection.season} {collection.year}</p>
-            <h1
+            <AnimatedHeading
+              tag="h1"
               className="font-display font-light text-[clamp(2rem,5vw,5rem)] uppercase leading-tight text-zibara-cream"
               style={{ fontFamily: 'var(--font-cormorant), serif' }}
             >
               {collection.name}
-            </h1>
-            <p className="text-[11px] font-mono text-zibara-cream/70 max-w-xl mt-3">
-              {collection.description}
-            </p>
+            </AnimatedHeading>
+            {collection.description && (
+              <AnimatedText
+                delay={0.25}
+                onScroll={false}
+                className="text-[11px] font-mono text-zibara-cream/70 max-w-xl mt-3"
+              >
+                {collection.description}
+              </AnimatedText>
+            )}
           </div>
         </div>
       </div>
@@ -83,9 +94,11 @@ export default function CollectionDetailPage() {
       <div className="max-w-[1400px] mx-auto px-4 md:px-16 py-16 md:py-24">
         <div className="max-w-3xl mx-auto">
           <div>
-            <p className="text-[11px] md:text-xs font-mono text-zibara-cream/65 leading-loose whitespace-pre-line">
-              {collection.writeUp}
-            </p>
+            {collection.writeUp && (
+              <p className="text-[11px] md:text-xs font-mono text-zibara-cream/65 leading-loose whitespace-pre-line">
+                {collection.writeUp}
+              </p>
+            )}
           </div>
         </div>
       </div>
@@ -96,13 +109,15 @@ export default function CollectionDetailPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
             {collection.images.map((image, index) => (
               <div key={index} className="relative aspect-[3/4] bg-zibara-espresso overflow-hidden">
-                <ProductImage
+                <ParallaxImage
                   src={image}
-                  name={collection.name}
+                  alt={`${collection.name} — frame ${index + 1}`}
                   sublabel={`FRAME ${index + 1}`}
                   variant="default"
                   tone={index % 2 === 0 ? 'espresso' : 'deep'}
-                  className="w-full h-full"
+                  className="absolute inset-0"
+                  sizes="(min-width: 768px) 50vw, 100vw"
+                  speed={index % 2 ? 0.28 : 0.2}
                 />
               </div>
             ))}
@@ -116,28 +131,28 @@ export default function CollectionDetailPage() {
 
         {collectionProducts.length > 0 ? (
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
-            {collectionProducts.map((product) => (
-              <Link
-                key={product._id}
-                href={`/product/${product._id}`}
-                className="group cursor-pointer [view-transition-name:none]"
-              >
-                <ProductCardMedia
-                  product={product}
-                  sublabel={product.category || 'COLLECTION'}
-                  variant="default"
-                  tone="olive"
-                  className="aspect-[3/4] mb-3"
-                />
-                <div className="space-y-1">
-                  <p className="text-[10px] uppercase tracking-wider font-mono text-zibara-cream/80">
-                    {product.name}
-                  </p>
-                  <p className="text-[11px] font-mono text-zibara-gold">
-                    {formatPrice(product.price)}
-                  </p>
-                </div>
-              </Link>
+            {collectionProducts.map((product, index) => (
+              <Reveal key={product._id} delay={(index % 4) * 90}>
+                <Link
+                  href={`/product/${product._id}`}
+                  className="group block cursor-pointer [view-transition-name:none]"
+                >
+                  <ProductCardMedia
+                    product={product}
+                    sublabel={product.category || 'COLLECTION'}
+                    variant="default"
+                    tone="olive"
+                    className="aspect-[3/4] mb-3"
+                    sizes="(min-width: 768px) 25vw, 50vw"
+                  />
+                  <div className="space-y-1">
+                    <p className="text-[10px] uppercase tracking-wider font-mono text-zibara-cream/80">
+                      {product.name}
+                    </p>
+                    <ProductPrice product={product} className="text-[11px] font-mono text-zibara-gold" />
+                  </div>
+                </Link>
+              </Reveal>
             ))}
           </div>
         ) : (
@@ -152,34 +167,13 @@ export default function CollectionDetailPage() {
         <div className="text-center border-t border-zibara-cream/10 pt-12">
           <Link
             href="/collections"
-            className="inline-block px-10 py-3 border border-zibara-cream/35 text-[10px] uppercase tracking-[0.4em] font-mono text-zibara-cream/75 hover:bg-zibara-cream hover:text-zibara-black hover:border-zibara-cream transition-all duration-300"
+            className="inline-block px-10 py-3 border border-zibara-cream/35 text-[10px] uppercase tracking-[0.4em] font-mono text-zibara-cream/75 hover:bg-zibara-cream hover:text-zibara-black hover:border-zibara-cream transition-[background-color,color,border-color] duration-300"
           >
             More Collections
           </Link>
         </div>
       </div>
 
-      {/* JSON-LD Structured Data for SEO */}
-      {collection && (
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
-              '@context': 'https://schema.org',
-              '@type': 'CollectionPage',
-              name: collection.name,
-              description: collection.description,
-              image: collection.coverImage,
-              url: `https://zibara.store/collections/${collection.slug}`,
-              mainEntity: {
-                '@type': 'ItemList',
-                name: collection.name,
-                description: collection.description,
-              },
-            }),
-          }}
-        />
-      )}
     </div>
   );
 }

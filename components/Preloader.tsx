@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
+import { useIsomorphicLayoutEffect } from '@/lib/useIsomorphicLayoutEffect';
 import gsap from 'gsap';
 import { CustomEase } from 'gsap/CustomEase';
+import { lockPageScroll } from '@/lib/scrollLock';
 
 gsap.registerPlugin(CustomEase);
 CustomEase.create('hop', 'M0,0 C0.22,0.3 0.18,0.82 0.38,0.94 0.58,1.02 0.78,1 1,1');
@@ -10,26 +12,32 @@ CustomEase.create('zibaraOut', 'M0,0 C0.76,0 0.24,1 1,1');
 
 interface PreloaderProps {
   onComplete?: () => void;
+  /** Fires as the overlay starts fading, so the page can show underneath it. */
+  onReveal?: () => void;
 }
 
 const INTRO_DURATION_MS = 4000;
+/** Seconds after mount at which the overlay starts fading off the page. */
+export const PRELOADER_REVEAL_S = 3.65;
 const INTRO_FALLBACK_MS = INTRO_DURATION_MS + 750;
 
-export default function Preloader({ onComplete }: PreloaderProps) {
+export default function Preloader({ onComplete, onReveal }: PreloaderProps) {
   const rootRef    = useRef<HTMLDivElement>(null);
   const barRef     = useRef<HTMLDivElement>(null);
   const lettersRef = useRef<(HTMLSpanElement | null)[]>([]);
   const counterRef = useRef<HTMLSpanElement>(null);
   const taglineRef = useRef<HTMLParagraphElement>(null);
   const onCompleteRef = useRef(onComplete);
+  const onRevealRef = useRef(onReveal);
 
   const wordmark = 'ZIBARASTUDIO';
 
   useEffect(() => {
     onCompleteRef.current = onComplete;
-  }, [onComplete]);
+    onRevealRef.current = onReveal;
+  }, [onComplete, onReveal]);
 
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const root    = rootRef.current;
     const bar     = barRef.current;
     const counter = counterRef.current;
@@ -38,15 +46,20 @@ export default function Preloader({ onComplete }: PreloaderProps) {
 
     const letters = lettersRef.current.filter(Boolean) as HTMLSpanElement[];
 
-    const prevHtmlOverflow = document.documentElement.style.overflow;
-    const prevBodyOverflow = document.body.style.overflow;
-    document.documentElement.style.overflow = 'hidden';
-    document.body.style.overflow = 'hidden';
+    const unlockScroll = lockPageScroll();
+
+    let revealed = false;
+    const reveal = () => {
+      if (revealed) return;
+      revealed = true;
+      onRevealRef.current?.();
+    };
 
     let finished = false;
     const finish = () => {
       if (finished) return;
       finished = true;
+      reveal();
       onCompleteRef.current?.();
     };
 
@@ -95,17 +108,21 @@ export default function Preloader({ onComplete }: PreloaderProps) {
         ease: 'zibaraOut',
         stagger: 0.025,
       }, 3.05)
+      // The page becomes visible beneath the overlay as it starts to fade, so
+      // the two cross-fade instead of fading to black and then popping in.
+      .call(reveal, [], PRELOADER_REVEAL_S)
       .to(root, {
         opacity: 0,
         duration: 0.35,
         ease: 'power2.inOut',
-      }, 3.65);
+      }, PRELOADER_REVEAL_S);
     }, root);
 
     const fallbackTimer = window.setTimeout(() => {
       if (finished) return;
 
       gsap.killTweensOf([letters, tagline, counter, bar, root]);
+      reveal();
       gsap.to(root, {
         opacity: 0,
         duration: 0.35,
@@ -116,8 +133,7 @@ export default function Preloader({ onComplete }: PreloaderProps) {
 
     return () => {
       window.clearTimeout(fallbackTimer);
-      document.documentElement.style.overflow = prevHtmlOverflow;
-      document.body.style.overflow = prevBodyOverflow;
+      unlockScroll();
       ctx.revert();
     };
   }, []);

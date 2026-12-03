@@ -30,6 +30,16 @@ export interface ICustomOrder extends Document {
   // Status tracking
   status: 'pending' | 'contacted' | 'in_progress' | 'completed' | 'cancelled';
   adminNotes?: string;
+  statusHistory?: Array<{
+    status: string;
+    from?: string;
+    at: Date;
+    actor?: string;
+    note?: string;
+    resend?: boolean;
+    notifyState?: string;
+    notifyReason?: string;
+  }>;
   
   createdAt: Date;
   updatedAt: Date;
@@ -96,6 +106,16 @@ const CustomOrderSchema: Schema = new Schema({
     type: String,
     default: '',
   },
+  statusHistory: [{
+    status: String,
+    from: String,
+    at: Date,
+    actor: String,
+    note: String,
+    resend: Boolean,
+    notifyState: { type: String, enum: ['pending', 'queued', 'duplicate', 'none', 'superseded'] },
+    notifyReason: String,
+  }],
   createdAt: {
     type: Date,
     default: Date.now,
@@ -109,6 +129,8 @@ const CustomOrderSchema: Schema = new Schema({
 CustomOrderSchema.pre('save', function(this: ICustomOrder) {
   this.updatedAt = new Date();
 });
+
+CustomOrderSchema.index({ 'statusHistory.notifyState': 1 }, { sparse: true });
 
 const CustomOrder = models.CustomOrder || mongoose.model<ICustomOrder>('CustomOrder', CustomOrderSchema);
 

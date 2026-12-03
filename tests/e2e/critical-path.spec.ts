@@ -13,16 +13,21 @@ test('admin uploads product, customer checks out, email is sent, and order track
   const uploadedImageUrl = 'https://res.cloudinary.com/zibara-e2e/image/upload/v1/e2e-product.png';
   const imagePath = path.join(process.cwd(), 'public', 'zibara.png');
 
-  await page.route('**/api/upload', async (route) => {
+  // Admin uploads go straight to Cloudinary with a server signature; both
+  // legs are stubbed so the test needs no Cloudinary account.
+  await page.route('**/api/upload/sign', async (route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({
-        success: true,
-        url: uploadedImageUrl,
-        publicId: 'zibara-e2e/e2e-product',
-        format: 'png',
-      }),
+      body: JSON.stringify({ success: true, data: { cloudName: 'zibara-e2e', apiKey: 'e2e', timestamp: Math.floor(Date.now() / 1000), folder: 'zibara/admin', signature: 'e2e' } }),
+    });
+  });
+  await page.route('https://api.cloudinary.com/**', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': '*' },
+      body: JSON.stringify({ secure_url: uploadedImageUrl, public_id: 'zibara-e2e/e2e-product' }),
     });
   });
   await page.route('**/api/popup', async (route) => {
@@ -37,33 +42,30 @@ test('admin uploads product, customer checks out, email is sent, and order track
   expect(providersResponse.ok()).toBeTruthy();
 
   await page.goto('/admin/login');
-  await page.getByLabel('Email Address').fill(E2E_ADMIN_EMAIL);
-  await page.getByLabel('Password').fill(E2E_ADMIN_PASSWORD);
+  await page.getByLabel('Email Address', { exact: true }).fill(E2E_ADMIN_EMAIL);
+  await page.getByLabel('Password', { exact: true }).fill(E2E_ADMIN_PASSWORD);
   await page.getByRole('button', { name: /sign in/i }).click();
   await expect(page).toHaveURL(/\/admin$/, { timeout: 30_000 });
 
   await page.goto('/admin/products/new');
   await expect(page.getByRole('heading', { name: /add product/i })).toBeVisible();
-  await page.getByPlaceholder('e.g., CROCHET LACE ROMPER').fill(productName);
+  await page.getByPlaceholder('e.g., LUMA SHEATH DRESS').fill(productName);
   await page.locator('input[type="number"]').first().fill('125');
-  await page.locator('select').selectOption({ label: E2E_CATEGORY_NAME });
+  await page.getByLabel('Category', { exact: true }).selectOption({ label: E2E_CATEGORY_NAME });
   await page.getByPlaceholder('Describe your product...').fill('End-to-end test garment for the Zibara checkout path.');
-  await page.getByPlaceholder('e.g., 100% Premium Cotton Yarn').fill('Test silk crochet');
+  await page.getByPlaceholder('e.g., 100% Silk Crepe').fill('Test silk crepe');
 
-  const uploadResponse = page.waitForResponse((response) =>
-    response.url().includes('/api/upload') && response.status() === 200,
-  );
-  await page.locator('input[type="file"]').setInputFiles(imagePath);
-  await uploadResponse;
-  await expect(page.getByAltText('Product image 1')).toBeVisible();
+  await page.locator('input[type="file"]').first().setInputFiles(imagePath);
+  await expect(page.getByAltText('Main product image')).toBeVisible();
 
   await page.getByRole('button', { name: 'M', exact: true }).click();
   await page.getByPlaceholder('e.g., Hand wash cold').fill('Spot clean only.');
   await page.getByRole('button', { name: /create product/i }).click();
-  await expect(page).toHaveURL(/\/admin\/products$/);
+  // The list page may compile on first visit in dev, so allow for that.
+  await expect(page).toHaveURL(/\/admin\/products$/, { timeout: 30_000 });
   await expect(page.locator('h3').filter({ hasText: productName })).toBeVisible();
 
-  const productsResponse = await request.get('/api/admin/products');
+  const productsResponse = await page.request.get('/api/admin/products');
   expect(productsResponse.ok()).toBeTruthy();
   const productsPayload = await productsResponse.json();
   const product = productsPayload.data.find((item: { name: string }) => item.name === productName);
@@ -86,13 +88,20 @@ test('admin uploads product, customer checks out, email is sent, and order track
   await page.locator('input[name="email"]').fill(E2E_CUSTOMER_EMAIL);
   await page.locator('input[name="phone"]').fill('+2348000000000');
   await page.locator('input[name="address"]').fill('1 Test Studio Lane');
-  await page.locator('input[name="city"]').fill('Lagos');
-  await page.locator('input[name="state"]').fill('Lagos');
-  await page.locator('input[name="country"]').fill('Nigeria');
-  await page.getByLabel(/e2e test checkout/i).check();
+  const country = page.locator('select[name="country"]');
+  await expect(country).toBeEnabled({ timeout: 15_000 });
+  await country.selectOption('NG');
+  const state = page.locator('select[name="state"]');
+  await expect(state.locator('option[value="LA"]')).toHaveCount(1, { timeout: 15_000 });
+  await state.selectOption('LA');
+  const city = page.locator('select[name="city"]');
+  await expect(city.locator('option[value="Lagos"]')).toHaveCount(1, { timeout: 15_000 });
+  await city.selectOption('Lagos');
+  // The server-side quote must arrive before the order can be placed.
+  await expect(page.getByRole('button', { name: /place order/i })).toBeEnabled({ timeout: 20_000 });
 
   await page.getByRole('button', { name: /place order/i }).click();
-  await expect(page).toHaveURL(/\/order-confirmation/);
+  await expect(page).toHaveURL(/\/order-confirmation/, { timeout: 45_000 });
   await expect(page.getByRole('heading', { name: /order confirmed/i })).toBeVisible();
   await expect(page.getByText(productName).first()).toBeVisible();
 

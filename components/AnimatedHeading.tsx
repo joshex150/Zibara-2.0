@@ -108,7 +108,14 @@ export default function AnimatedHeading({
 
     const setup = () => {
       try {
-        const computedLH = window.getComputedStyle(el).lineHeight;
+        const computed = window.getComputedStyle(el);
+        const computedLH = computed.lineHeight;
+        // The masked lines below use a padding / negative-margin pair. In a
+        // plain block those negative margins collapse through the heading
+        // into its parents and nudge their boxes at hydration. flow-root
+        // keeps them inside the heading; for a block that is otherwise a
+        // no-op (it only changes how child margins collapse).
+        if (computed.display === 'block') el.style.display = 'flow-root';
         split = new SplitType(el, { types: 'lines', lineClass: `zibara-head-line-${uid}` });
 
         split.lines?.forEach((line) => {
