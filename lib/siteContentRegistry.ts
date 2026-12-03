@@ -15,6 +15,7 @@ const footerLinks = {
 };
 
 const CORE_REGISTRY: SiteContentDefinition[] = [
+  { key: 'display_museum_frames', type: 'text', value: 'noir', section: 'display', description: 'Frame style for product imagery: "off" or a style from lib/frameStyles.ts. Chosen in the Presentation panel at the top of Site Content.' },
   { key: 'seo_default_title', type: 'text', value: 'ZIBARASTUDIO - For Nights That Matter', section: 'seo', description: 'Default browser and search title' },
   { key: 'seo_default_description', type: 'richtext', value: 'Afro-futurist fashion for the woman who arrives composed. Silhouette over decoration. Form over noise.', section: 'seo', description: 'Default search description' },
   { key: 'default_product_details', type: 'array', value: ['Finished by hand in our studio', 'Made to order', 'Cut for a considered silhouette'], section: 'products', description: 'Default product details, one entry per line' },

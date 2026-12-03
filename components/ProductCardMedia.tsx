@@ -1,5 +1,8 @@
+'use client';
+
 import type { Product } from '@/context/DataContext';
 import DiscountBadge from './DiscountBadge';
+import MuseumFrame, { useMuseumFrames } from './MuseumFrame';
 import ProductImage, { pickTone } from './ProductImage';
 import type { PlaceholderTone, PlaceholderVariant } from './ZibaraPlaceholder';
 
@@ -14,7 +17,13 @@ interface ProductCardMediaProps {
   showCta?: boolean;
   sizes?: string;
   priority?: boolean;
+  /** Present the piece in a museum frame: follows the admin setting by default. */
+  framed?: boolean;
 }
+
+// Margin utilities belong on whatever is outermost — the frame when there is
+// one — so a framed card keeps the spacing its grid gave it.
+const MARGIN_CLASS = /^-?m[trblxy]?-/;
 
 export default function ProductCardMedia({
   product,
@@ -27,12 +36,21 @@ export default function ProductCardMedia({
   showCta = true,
   sizes,
   priority = false,
+  framed,
 }: ProductCardMediaProps) {
+  const frameStyle = useMuseumFrames();
   // The images fill this box, so it must be positioned. A caller that places
   // it absolutely keeps that (Tailwind's `relative` would otherwise win).
-  const positioned = /(^|\s)(absolute|fixed|sticky)(\s|$)/.test(className) ? '' : 'relative ';
-  return (
-    <div className={`${positioned}overflow-hidden bg-zibara-espresso ${className}`}>
+  const placed = /(^|\s)(absolute|fixed|sticky)(\s|$)/.test(className);
+  const positioned = placed ? '' : 'relative ';
+  // An absolutely placed tile is an editorial collage piece, not a hung work.
+  const frame = !placed && (framed ?? Boolean(frameStyle));
+  const classes = className.split(/\s+/).filter(Boolean);
+  const outerClasses = frame ? classes.filter((c) => MARGIN_CLASS.test(c.split(':').pop() || '')).join(' ') : '';
+  const mediaClasses = frame ? classes.filter((c) => !MARGIN_CLASS.test(c.split(':').pop() || '')).join(' ') : className;
+
+  const media = (
+    <div className={`${positioned}overflow-hidden bg-zibara-espresso ${mediaClasses}`}>
       <ProductImage
         src={product.images[0]}
         name={product.name}
@@ -79,4 +97,6 @@ export default function ProductCardMedia({
       )}
     </div>
   );
+
+  return frame && frameStyle ? <MuseumFrame styleId={frameStyle.id} className={outerClasses}>{media}</MuseumFrame> : media;
 }

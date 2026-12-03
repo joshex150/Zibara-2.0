@@ -18,6 +18,7 @@ import type { InitialPublicData } from "@/context/DataContext";
 import { CurrencyProvider } from "@/context/CurrencyContext";
 import type { Currency } from "@/context/CurrencyContext";
 import { getInitialPublicData } from "@/lib/publicData";
+import { resolveFrameStyle } from "@/lib/frameStyles";
 import {
   BRAND_ICON,
   DEFAULT_DESCRIPTION,
@@ -162,6 +163,10 @@ export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   const initialData = await loadInitialData();
+  // The chosen carved frame is part of the first paint of every product grid,
+  // so its art is fetched alongside the page rather than discovered later.
+  const frameStyle = resolveFrameStyle(initialData?.siteContent?.find((item) => item.key === 'display_museum_frames')?.value);
+  const frameArt = frameStyle?.kind === 'carved' ? frameStyle.srcSm : null;
 
   return (
     <ViewTransitions>
@@ -171,6 +176,7 @@ export default async function RootLayout({
         data-scroll-behavior="smooth"
       >
         <head>
+          {frameArt && <link rel="preload" as="image" href={frameArt} type="image/webp" />}
           <script
             type="application/ld+json"
             dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}

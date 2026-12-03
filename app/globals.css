@@ -496,3 +496,187 @@ select {
 html:not([data-currency-ready]) .price-text {
   opacity: 0;
 }
+
+/* ── MUSEUM FRAMES ────────────────────────────── */
+/* Gallery-noir presentation for product imagery, toggled in Admin → Site
+   Content. Everything is drawn with gradients and shadows (no images), and
+   every dimension is derived from the frame's own width (container query
+   units), so a phone card and the product page hero share one proportion.
+   Nothing here animates layout: hover only warms the gold fillet. */
+.museum {
+  container-type: inline-size;
+}
+
+.museum-frame {
+  /* Moulding and mat widths, relative to the framed piece. */
+  --moulding: clamp(8px, 4.6cqw, 20px);
+  --mat: clamp(10px, 7cqw, 32px);
+  --fillet: clamp(2px, 0.75cqw, 4px);
+  position: relative;
+  padding: var(--moulding);
+  /* A carved, lacquered moulding: a lit rim on the outside, a dark cove in the
+     middle and a warm sheen falling from the upper left, as under a gallery
+     spotlight. The gradients run across the moulding's width so it reads as a
+     profile, not a flat border. */
+  background:
+    linear-gradient(135deg, rgba(255, 228, 184, 0.16) 0%, rgba(255, 228, 184, 0) 32%, rgba(0, 0, 0, 0) 58%, rgba(0, 0, 0, 0.5) 100%),
+    linear-gradient(180deg, #3a2a21 0%, #21160f 18%, #120b08 52%, #1b120d 84%, #2b1e17 100%);
+  box-shadow:
+    /* Gilt outer edge of the frame. */
+    inset 0 0 0 1px rgba(201, 169, 110, 0.38),
+    inset 0 0 0 2px rgba(10, 6, 4, 0.75),
+    /* Light catches the top and left of the profile, shade takes the rest. */
+    inset 0 3px 2px -1px rgba(255, 236, 200, 0.12),
+    inset 3px 0 2px -1px rgba(255, 236, 200, 0.05),
+    inset 0 -4px 6px -2px rgba(0, 0, 0, 0.7),
+    inset -4px 0 6px -2px rgba(0, 0, 0, 0.45),
+    /* The frame hangs slightly off the wall. */
+    0 26px 40px -22px rgba(0, 0, 0, 0.95),
+    0 8px 16px -8px rgba(0, 0, 0, 0.75);
+}
+
+/* The cove of the moulding: a recessed band that makes it read as carved. */
+.museum-frame::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--moulding) * 0.32);
+  border: 1px solid rgba(0, 0, 0, 0.6);
+  box-shadow:
+    0 0 0 1px rgba(255, 236, 200, 0.05),
+    inset 0 0 0 1px rgba(255, 236, 200, 0.04);
+  pointer-events: none;
+}
+
+/* The picture light: a soft warm wash from above. */
+.museum-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: radial-gradient(120% 55% at 50% -8%, rgba(255, 226, 180, 0.16), rgba(255, 226, 180, 0) 62%);
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+.museum-mat {
+  position: relative;
+  padding: var(--mat);
+  /* A warm charcoal linen mat, clearly lifted off the frame and the wall, lit
+     from the top. The faint cross-weave is a pair of hairline repeats. */
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 240, 210, 0.018) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.08) 0 1px, transparent 1px 3px),
+    radial-gradient(140% 90% at 50% 0%, #2a241e 0%, #1d1915 55%, #15120f 100%);
+  box-shadow:
+    /* The moulding's shadow falling onto the mat. */
+    inset 0 8px 14px -8px rgba(0, 0, 0, 0.85),
+    inset 6px 0 12px -10px rgba(0, 0, 0, 0.6);
+}
+
+/* The gilded fillet between moulding and mat, with a metallic highlight that
+   warms on hover. */
+.museum-mat::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--fillet) * -1);
+  border: var(--fillet) solid transparent;
+  border-image: linear-gradient(135deg, #f1dca6 0%, #9a7638 28%, #e2c27f 50%, #6f5124 76%, #c9a96e 100%) 1;
+  opacity: 0.78;
+  transition: opacity 0.6s ease;
+  pointer-events: none;
+}
+
+.group:hover .museum-mat::before,
+.museum:focus-within .museum-mat::before {
+  opacity: 1;
+}
+
+.museum-window {
+  position: relative;
+}
+
+/* The bevelled cut of the mat window: the pale core a real mat shows around
+   its opening, and a shadow so the piece sits recessed behind the mat. */
+.museum-window::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  box-shadow:
+    0 0 0 1px rgba(239, 236, 214, 0.42),
+    0 0 0 2px rgba(239, 236, 214, 0.1),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.6),
+    inset 0 4px 10px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
+/* The product page's main image hangs as a larger work. */
+.museum--feature .museum-frame {
+  --moulding: clamp(14px, 3.6cqw, 30px);
+  --mat: clamp(18px, 6cqw, 56px);
+  --fillet: clamp(3px, 0.6cqw, 5px);
+}
+
+/* A wall label beneath a featured piece. */
+.museum-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(201, 169, 110, 0.22);
+  font-family: var(--font-space-mono), monospace;
+  font-size: 9px;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: rgba(239, 239, 201, 0.55);
+}
+
+/* ── CARVED FRAMES ────────────────────────────── */
+/* Real carved frames (lib/frameStyles.ts): the photographed frame is laid over
+   the piece, which sits in the measured window. The box takes the frame's own
+   aspect ratio, so its size is fixed before either image loads. */
+.museum-carved-box {
+  position: relative;
+  width: 100%;
+}
+
+.museum-carved-window {
+  position: absolute;
+  overflow: hidden;
+  background: var(--zibara-deep);
+}
+
+/* Whatever is hung fills the window exactly, whatever its own sizing says. */
+.museum-carved .museum-carved-window > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  aspect-ratio: auto;
+}
+
+/* The carving's lip throws a little shade onto the piece. */
+.museum-carved-window::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  box-shadow: inset 0 6px 12px -4px rgba(0, 0, 0, 0.65), inset 0 0 0 1px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+.museum-carved-art {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  /* The frame hangs off the wall: its silhouette casts a soft shadow. */
+  filter: drop-shadow(0 16px 18px rgba(0, 0, 0, 0.7)) drop-shadow(0 3px 4px rgba(0, 0, 0, 0.6));
+  pointer-events: none;
+}
+

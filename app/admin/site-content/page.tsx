@@ -10,6 +10,9 @@ import toast from 'react-hot-toast';
 import { uploadImage, IMAGE_UPLOAD_HINT } from '@/lib/clientUpload';
 import { cloudinaryThumb } from '@/lib/cloudinaryUrl';
 import ImageUploading from 'react-images-uploading';
+import MuseumFrame, { MUSEUM_FRAMES_KEY } from '@/components/MuseumFrame';
+import { FRAME_STYLES, resolveFrameStyle, type FrameStyleId } from '@/lib/frameStyles';
+import ZibaraPlaceholder from '@/components/ZibaraPlaceholder';
 
 interface SiteContent {
   _id: string;
@@ -30,6 +33,7 @@ export default function AdminSiteContentPage() {
   const [editingContent, setEditingContent] = useState<SiteContent | null>(null);
   const [uploading, setUploading] = useState(false);
   const [search, setSearch] = useState('');
+  const [savingFrames, setSavingFrames] = useState(false);
 
   const uploadFile = async (file: File) => {
     setUploading(true);
@@ -95,8 +99,40 @@ export default function AdminSiteContentPage() {
     }
   };
 
-  const sections = [...new Set(contents.map(c => c.section))];
-  const sectionContents = filter === 'all' ? contents : contents.filter(c => c.section === filter);
+  // Settings with their own controls (the Presentation panel) stay out of the
+  // free-text grid, so they can only ever hold a valid value.
+  const PANEL_KEYS = new Set([MUSEUM_FRAMES_KEY]);
+  const editable = contents.filter(c => !PANEL_KEYS.has(c.key));
+  const framesEntry = contents.find(c => c.key === MUSEUM_FRAMES_KEY);
+  // The chosen frame: 'off' or a style id ('on' is the pre-styles value for noir).
+  const currentFrame = resolveFrameStyle(framesEntry?.value)?.id ?? 'off';
+
+  const chooseFrame = async (value: string) => {
+    if (!framesEntry || savingFrames || value === currentFrame) return;
+    const previous = framesEntry.value;
+    setSavingFrames(true);
+    // Shown at once; put back if the save fails.
+    setContents(prev => prev.map(c => c._id === framesEntry._id ? { ...c, value } : c));
+    try {
+      const res = await fetch(`/api/admin/site-content/${framesEntry._id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ value }),
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok || result.success === false) throw new Error(result.error || 'Could not save the setting');
+      const chosen = FRAME_STYLES.find(style => style.id === value);
+      toast.success(chosen ? `Pieces now hang in ${chosen.name}` : 'Frames are off');
+    } catch (error) {
+      setContents(prev => prev.map(c => c._id === framesEntry._id ? { ...c, value: previous } : c));
+      toast.error(error instanceof Error ? error.message : 'Could not save the setting');
+    } finally {
+      setSavingFrames(false);
+    }
+  };
+
+  const sections = [...new Set(editable.map(c => c.section))];
+  const sectionContents = filter === 'all' ? editable : editable.filter(c => c.section === filter);
   const query = search.trim().toLowerCase();
   const filteredContents = query
     ? sectionContents.filter(c => `${c.key} ${c.description}`.toLowerCase().includes(query))
@@ -128,6 +164,54 @@ export default function AdminSiteContentPage() {
           </div>
         </div>
 
+        {/* Presentation */}
+        <section aria-labelledby="presentation-title" className="mb-10 border border-zibara-cream/10 bg-zibara-deep p-6 md:p-8">
+          <p className="text-[9px] tracking-[0.5em] font-mono text-zibara-cream/55 uppercase mb-3">Presentation</p>
+          <h2 id="presentation-title" className="font-cormorant text-3xl font-light uppercase tracking-[0.12em] text-zibara-cream">
+            Museum frames
+          </h2>
+          <p className="mt-3 max-w-2xl text-[11px] font-mono leading-relaxed text-zibara-cream/65">
+            Hang every piece as a work of art. The frame you choose surrounds product images in the shop, collections, categories and on each product page, with a wall label under the main image. The carved frames are real historic frames from The Met&apos;s public-domain collection.
+          </p>
+
+          <div role="radiogroup" aria-labelledby="presentation-title" className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+            {[{ id: 'off', name: 'No frame', description: 'Full-bleed imagery.' }, ...FRAME_STYLES].map((option) => {
+              const selected = currentFrame === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => chooseFrame(option.id)}
+                  disabled={!framesEntry || savingFrames}
+                  className={`group flex flex-col text-left p-3 border transition-colors duration-300 disabled:cursor-wait ${
+                    selected ? 'border-zibara-gold/70 bg-zibara-gold/[0.06]' : 'border-zibara-cream/10 hover:border-zibara-cream/30'
+                  }`}
+                >
+                  <div className="flex h-44 items-center justify-center px-2" aria-hidden="true">
+                    <div className="w-[7.5rem]">
+                      <MuseumFrame styleId={option.id as FrameStyleId | 'off'}>
+                        <div className="relative aspect-[3/4] overflow-hidden bg-zibara-espresso">
+                          <ZibaraPlaceholder label="The Piece" sublabel="Z" tone="crimson" variant="compact" hideLabel className="absolute inset-0 h-full w-full" />
+                        </div>
+                      </MuseumFrame>
+                    </div>
+                  </div>
+                  <span className="mt-3 flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.25em] text-zibara-cream">
+                    <span className={`h-2 w-2 shrink-0 rounded-full border ${selected ? 'border-zibara-gold bg-zibara-gold' : 'border-zibara-cream/40'}`} />
+                    {option.name}
+                  </span>
+                  <span className="mt-1.5 text-[9px] font-mono leading-relaxed text-zibara-cream/50">{option.description}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-4 text-[9px] font-mono text-zibara-cream/40">
+            {savingFrames ? 'Saving…' : 'Visitors see the change on their next page load.'}
+          </p>
+        </section>
+
         {/* Search */}
         <input
           value={search}
@@ -146,7 +230,7 @@ export default function AdminSiteContentPage() {
               : 'px-3 py-1.5 border border-zibara-cream/20 text-[10px] font-mono uppercase tracking-[0.3em] text-zibara-cream/60 hover:border-zibara-cream/40 hover:text-zibara-cream/80 transition-colors'
             }
           >
-            All ({contents.length})
+            All ({editable.length})
           </button>
           {sections.map(section => (
             <button
@@ -157,7 +241,7 @@ export default function AdminSiteContentPage() {
                 : 'px-3 py-1.5 border border-zibara-cream/20 text-[10px] font-mono uppercase tracking-[0.3em] text-zibara-cream/60 hover:border-zibara-cream/40 hover:text-zibara-cream/80 transition-colors'
               }
             >
-              {section} ({contents.filter(c => c.section === section).length})
+              {section} ({editable.filter(c => c.section === section).length})
             </button>
           ))}
         </div>

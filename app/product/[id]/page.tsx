@@ -14,6 +14,7 @@ import ProductPrice from "@/components/ProductPrice";
 import StoreImage from "@/components/StoreImage";
 import PageLoadingState from "@/components/PageLoadingState";
 import Reveal from "@/components/Reveal";
+import MuseumFrame, { useMuseumFrames } from "@/components/MuseumFrame";
 import { getActiveProductPrice } from "@/lib/productPricing";
 import { getSwatchStyle } from "@/lib/colorSwatch";
 import toast from "react-hot-toast";
@@ -55,6 +56,7 @@ export default function ProductDetailPage() {
   const [careOpen, setCareOpen] = useState(false);
   const [addedToCart, setAddedToCart] = useState(false);
   const [shared, setShared] = useState(false);
+  const framed = Boolean(useMuseumFrames());
 
   // Selections must not leak between products (related-product links reuse
   // this page). Resetting during render, not in an effect, means the new
@@ -206,7 +208,9 @@ export default function ProductDetailPage() {
                   ))}
                 </div>
               )}
-              <div className="relative flex-1 aspect-[3/4] overflow-hidden bg-zibara-espresso">
+              <div className="flex-1 min-w-0">
+              <MuseumFrame size="feature">
+              <div className="relative aspect-[3/4] overflow-hidden bg-zibara-espresso">
                 {activeImageIndex === 0 && (
                   <StoreImage
                     src={productImages[0]}
@@ -237,6 +241,15 @@ export default function ProductDetailPage() {
                     −{discountPercent}%
                   </span>
                 )}
+              </div>
+              </MuseumFrame>
+              {framed && (
+                // A museum wall label: what the piece is and what it is made of.
+                <div className="museum-label">
+                  <span className="truncate">{product.category || "ZIBARASTUDIO"}</span>
+                  <span className="truncate text-right">{product.material || "Studio piece"}</span>
+                </div>
+              )}
               </div>
             </div>
 
