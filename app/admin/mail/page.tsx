@@ -15,6 +15,7 @@ type Overview = {
     marketingSender: string;
     workerHeartbeatAt: string | null;
     workerHealthy: boolean;
+    workerMode?: 'on-demand' | 'background';
     webhookSecret: boolean;
     lastWebhookAt: string | null;
     cronSecret: boolean;
@@ -41,7 +42,10 @@ type SetupItem = {
 };
 
 function setupItems(health: Overview['health']): SetupItem[] {
-  const workerDetail = health.storageError
+  const onDemand = health.workerMode === 'on-demand';
+  const workerDetail = onDemand
+    ? 'On this host mail is sent right after it is queued, and a daily check sends anything left. Set CRON_SECRET on the server so that daily check can run.'
+    : health.storageError
     ? 'Waiting for mail storage. It starts by itself once that is fixed.'
     : health.workerHeartbeatAt
       ? `Last ran ${formatDate(health.workerHeartbeatAt)}. It should run every 30 seconds, so check the server logs.`
@@ -63,7 +67,16 @@ function setupItems(health: Overview['health']): SetupItem[] {
       detail: health.transactionalSender || 'Set EMAIL_FROM on the server, or add a sender in Settings.',
       action: health.transactionalSender ? undefined : { href: '/admin/mail/settings', label: 'Open Settings' },
     },
-    { label: 'Mail worker', ok: health.workerHealthy, critical: true, detail: health.workerHealthy ? `Last ran ${formatDate(health.workerHeartbeatAt)}` : workerDetail },
+    {
+      label: 'Mail worker',
+      ok: health.workerHealthy,
+      critical: true,
+      detail: !health.workerHealthy
+        ? workerDetail
+        : onDemand
+          ? `Sends as mail is queued, with a daily check${health.workerHeartbeatAt ? `. Last ran ${formatDate(health.workerHeartbeatAt)}` : ''}`
+          : `Last ran ${formatDate(health.workerHeartbeatAt)}`,
+    },
     {
       label: 'Delivery tracking',
       ok: health.webhookSecret,

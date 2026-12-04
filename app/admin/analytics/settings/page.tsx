@@ -10,7 +10,7 @@ type Settings = {
   enabled: boolean; consentMode: 'ask' | 'off'; countAdmins: boolean; replayEnabled: boolean; replaySampleRate: number; replayStorageMb: number; replayDays: number;
   eventsDays: number; sessionsDays: number; reportingCurrency: string; lastCleanupAt: string | null; storageError: string | null;
   storage: { collections: Array<{ name: string; label: string; documents: number; bytes: number }>; database: { dataBytes: number; storageBytes: number } | null; replayBytes: number };
-  geo: { ready: boolean; builtAt: string | null; error: string | null };
+  geo: { ready: boolean; builtAt: string | null; error: string | null; source?: 'edge' };
   currencies: Array<{ code: string; name: string }>;
 };
 type Form = Pick<Settings, 'enabled' | 'consentMode' | 'countAdmins' | 'replayEnabled' | 'replaySampleRate' | 'replayStorageMb' | 'replayDays' | 'eventsDays' | 'sessionsDays' | 'reportingCurrency'>;
@@ -119,7 +119,7 @@ export default function AnalyticsSettingsPage() {
           {settings.storage.database && <p className={`${hintClass} mt-2`}>The whole database, shop included, uses {megabytes(settings.storage.database.storageBytes)} on disk. Check that your Railway volume has room to grow.</p>}
         </Card>
         <Card title="Locations">
-          <p className="text-sm">{settings.geo.ready ? `City lookups are on, from DB-IP's database of ${settings.geo.builtAt ? new Date(settings.geo.builtAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : 'this month'}.` : 'Only countries for now, from each visitor\'s time zone.'}</p>
+          <p className="text-sm">{settings.geo.ready && settings.geo.source === 'edge' ? 'City lookups are on, from the location your host (Vercel) gives each visit.' : settings.geo.ready ? `City lookups are on, from DB-IP's database of ${settings.geo.builtAt ? new Date(settings.geo.builtAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : 'this month'}.` : 'Only countries for now, from each visitor\'s time zone.'}</p>
           {!settings.geo.ready && settings.geo.error && <p className={`${hintClass} mt-1`}>{settings.geo.error}</p>}
           <p className={`${hintClass} mt-2`}>The database downloads by itself on the live server and refreshes monthly. Addresses are looked up on this server and never sent anywhere.</p>
         </Card>

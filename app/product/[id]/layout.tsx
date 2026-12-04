@@ -9,7 +9,9 @@ import { absoluteUrl, BRAND_ICON, getCloudinaryOgImage, SITE_NAME } from '@/lib/
 // full and open instantly instead of flashing the route loader while the
 // server renders. Admin product edits revalidate them through the shared
 // public-data cache.
-export const revalidate = 300;
+// Every admin save clears these pages at once, so the timed refresh is only a
+// backstop: an hour keeps crawlers from re-rendering every product all day.
+export const revalidate = 3600;
 export async function generateStaticParams() { return []; }
 
 type CachedProduct = {

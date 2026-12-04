@@ -25,8 +25,12 @@ const CONFIG_ENDPOINT = '/api/analytics/config';
 const KEYS = { store: 'crl_an', consent: 'crl_consent', off: 'crl_an_off' };
 const SESSION_TIMEOUT = 30 * 60_000;
 const IDLE_MS = 30_000;
+// Each send is a server request. Events go within 5 seconds, so a page view
+// or checkout step is on record almost at once; a visible page with nothing
+// new only checks in once a minute (live views count anyone seen in the last
+// five), and everything left goes when the page is hidden or left.
 const EVENT_FLUSH_MS = 5_000;
-const HEARTBEAT_MS = 30_000;
+const HEARTBEAT_MS = 60_000;
 const MAX_CLICK_EVENTS = 150;
 const MAX_QUEUE = 300;
 const TRACKING_PARAM = /^(utm_[a-z]+|gclid|gbraid|wbraid|dclid|msclkid|fbclid|ttclid|twclid|li_fat_id|sccid|epik|ref|via)$/i;

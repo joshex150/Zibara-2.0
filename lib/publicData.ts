@@ -42,6 +42,7 @@ export const getInitialPublicData = unstable_cache(async () => {
   } : null;
   return plain({ products, collections, categories, siteContent, sizeGuide, currencies, commerce });
 }, ['initial-public-data-v3'], {
-  revalidate: 300,
+  // Admin saves clear this through its tags at once; the hour is a backstop.
+  revalidate: 3600,
   tags: ['products', 'collections', 'categories', 'site-content', 'size-guide', 'currency-rates', 'commerce-config'],
 });

@@ -11,7 +11,7 @@ import AnalyticsVisitor from '@/models/AnalyticsVisitor';
 import { analyticsCollectSchema, analyticsEventSchema, analyticsPageSchema } from '@/lib/schemas';
 import { classifyTraffic, cleanPath, cleanReferrer, hostOf, productIdFromPath, trackingQuery } from '@/lib/analytics/classify';
 import { isBot, parseUserAgent } from '@/lib/analytics/userAgent';
-import { lookupLocation } from '@/lib/analytics/geo';
+import { edgeLocation, lookupLocation } from '@/lib/analytics/geo';
 import { SESSION_TIMEOUT_MS, dailySalt, getAnalyticsSettings } from '@/lib/analytics/settings';
 import { countReplayBytes, replayStorageFull } from '@/lib/analytics/storage';
 
@@ -180,7 +180,7 @@ export async function ingestBatch(request: Request): Promise<IngestResult> {
   const firstPath = first?.path || cleanPath(events[0]?.path);
   const query = trackingQuery(first?.query);
   const traffic = classifyTraffic({ referrer: first?.ref, query, ownHosts: ownHosts(request), inApp: agent.inApp });
-  const location = lookupLocation(ip, ctx.tz);
+  const location = edgeLocation(request.headers) ?? lookupLocation(ip, ctx.tz);
   const startedAt = toDate(first?.start ?? events[0]?.t ?? batch.at);
   // When this batch was sent, so a heartbeat from a page open for a while still says "here now".
   const latest = toDate(batch.at);

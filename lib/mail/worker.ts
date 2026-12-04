@@ -628,6 +628,26 @@ function workerEnabled(): boolean {
   return process.env.NODE_ENV === 'production';
 }
 
+/**
+ * For serverless hosts, where no worker loop runs: passes over the queues
+ * until there is nothing left to send or the time budget is spent, so it
+ * ends well inside the function's maximum duration. Whatever is left (a large
+ * campaign) continues on the next wake or the daily cron.
+ */
+export async function drainMail(budgetMs = 240_000): Promise<{ passes: number; sent: number }> {
+  if (!workerEnabled()) return { passes: 0, sent: 0 };
+  const until = Date.now() + budgetMs;
+  let passes = 0;
+  let sent = 0;
+  while (Date.now() < until) {
+    const result = await runMailTick();
+    passes += 1;
+    sent += result.orderSent + result.campaignSent;
+    if (!result.worked) break;
+  }
+  return { passes, sent };
+}
+
 /** Called once when the server boots, from instrumentation.ts. */
 export function startMailWorker() {
   if (state.started || process.env.NEXT_PHASE === 'phase-production-build' || !workerEnabled()) return;

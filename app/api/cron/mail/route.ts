@@ -1,26 +1,23 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { handleApiError, success } from '@/lib/api';
-import { runMailTick, startMailWorker } from '@/lib/mail/worker';
+import { cronAuthorized } from '@/lib/cron';
+import { isServerless } from '@/lib/env';
+import { drainMail, runMailTick, startMailWorker } from '@/lib/mail/worker';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 300;
 
-const digest = (value: string) => createHash('sha256').update(value).digest();
-
-function authorized(request: NextRequest, secret: string): boolean {
-  const provided = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') || request.headers.get('x-cron-secret') || '';
-  return timingSafeEqual(digest(provided), digest(secret));
-}
-
-// An optional backup trigger for an external scheduler. The worker inside the
-// server does this anyway, so this only matters if that worker has stopped. With
-// no secret set, the route doesn't exist as far as callers can tell.
+// A trigger for an external scheduler. On a long-running server the worker
+// inside it does this anyway, so this only matters if that worker has
+// stopped. On serverless hosts there is no worker: this sends what is queued
+// and returns. With no secret set, the route doesn't exist as far as callers
+// can tell.
 async function handle(request: NextRequest) {
-  const secret = process.env.CRON_SECRET?.trim();
-  if (!secret || !authorized(request, secret)) {
+  if (!cronAuthorized(request)) {
     return NextResponse.json({ success: false, error: 'Not found.' }, { status: 404 });
   }
   try {
+    if (isServerless()) return success(await drainMail(200_000));
     startMailWorker();
     return success(await runMailTick());
   } catch (error) { return handleApiError(error, 'mail.cron_tick_failed'); }

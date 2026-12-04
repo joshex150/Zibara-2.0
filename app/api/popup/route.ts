@@ -29,7 +29,8 @@ const getCachedPopup = unstable_cache(
     } : disabledPopup;
   },
   ['public-popup-settings'],
-  { revalidate: 300, tags: ['popup-settings'] },
+  // Saving the popup in the admin clears this at once; the hour is a backstop.
+  { revalidate: 3600, tags: ['popup-settings'] },
 );
 
 export async function GET() {

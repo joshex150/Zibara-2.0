@@ -8,6 +8,8 @@ import { handleApiError, success } from '@/lib/api';
 import { recountCampaign } from '@/lib/mail/campaigns';
 import { getMailSettings, marketingSender, transactionalSender } from '@/lib/mail/settings';
 import { isTransportConfigured } from '@/lib/mail/transport';
+import { isServerless } from '@/lib/env';
+import { wakeMailWorker } from '@/lib/mail/wake';
 
 const WORKER_STALE_MS = 2 * 60_000;
 
@@ -15,6 +17,10 @@ export async function GET(request: NextRequest) {
   const authError = await requireAdmin(request); if (authError) return authError;
   try {
     await connectDB();
+    // With no background worker (serverless), the queue moves while someone
+    // watches it here, as well as whenever new mail is queued.
+    const onDemand = isServerless();
+    if (onDemand) wakeMailWorker();
     const settings = await getMailSettings();
     const since = new Date(Date.now() - 7 * 24 * 60 * 60_000);
     const [active, messageGroups, deliveryGroups, contactGroups, held, heldOldest, attention] = await Promise.all([
@@ -51,7 +57,8 @@ export async function GET(request: NextRequest) {
         transactionalSender: transactionalSender(settings),
         marketingSender: marketingSender(settings),
         workerHeartbeatAt: settings.workerHeartbeatAt ?? null,
-        workerHealthy: Date.now() - heartbeat < WORKER_STALE_MS,
+        workerHealthy: onDemand ? Boolean(process.env.CRON_SECRET?.trim()) : Date.now() - heartbeat < WORKER_STALE_MS,
+        workerMode: onDemand ? 'on-demand' : 'background',
         webhookSecret: Boolean(process.env.RESEND_WEBHOOK_SECRET?.trim()),
         lastWebhookAt: settings.lastWebhookAt ?? null,
         cronSecret: Boolean(process.env.CRON_SECRET?.trim()),

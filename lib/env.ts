@@ -43,3 +43,15 @@ export function validateProductionEnvironment(): void {
     throw new Error('E2E test mode must never be enabled in production.');
   }
 }
+
+/**
+ * True on hosts that run the app as short-lived functions (Vercel), where an
+ * instance only lives for the requests it serves. Long-running background
+ * loops (the mail worker, analytics maintenance) must not run there: every
+ * warm instance would keep them going and bill the CPU. Work that has to
+ * happen is done after the request that needs it, and by the daily cron.
+ */
+export function isServerless(): boolean {
+  if (process.env.SERVERLESS === '0') return false;
+  return process.env.SERVERLESS === '1' || Boolean(process.env.VERCEL);
+}

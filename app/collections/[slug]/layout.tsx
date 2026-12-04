@@ -4,7 +4,7 @@ import { absoluteUrl, BRAND_ICON, getCloudinaryOgImage, SITE_NAME, SITE_URL } fr
 
 // Cached like product pages (see app/product/[id]/layout.tsx), so links to a
 // collection prefetch in full and open without a loading flash.
-export const revalidate = 300;
+export const revalidate = 3600;
 export async function generateStaticParams() { return []; }
 
 type CachedCollection = {

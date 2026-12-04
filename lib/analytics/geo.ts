@@ -5,6 +5,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createGunzip } from 'node:zlib';
 import { logger } from '@/lib/logger';
+import { isServerless } from '@/lib/env';
 import { MmdbReader } from '@/lib/analytics/mmdb';
 import { TIMEZONE_COUNTRY } from '@/lib/analytics/timezones';
 
@@ -32,7 +33,37 @@ const geoFile = () => join(geoDirectory(), FILE);
 function downloadsEnabled() {
   const setting = process.env.ANALYTICS_GEO_DOWNLOAD;
   if (setting === '0') return false;
-  return setting === '1' || process.env.NODE_ENV === 'production';
+  if (setting === '1') return true;
+  // On serverless hosts every new instance starts with an empty disk, so it
+  // would download and unpack the whole database again: the host's own
+  // location headers are used there instead (edgeLocation).
+  return process.env.NODE_ENV === 'production' && !isServerless();
+}
+
+const decodeHeader = (value: string | null) => {
+  if (!value?.trim()) return undefined;
+  try {
+    return decodeURIComponent(value).trim().slice(0, 100) || undefined;
+  } catch {
+    return value.trim().slice(0, 100) || undefined;
+  }
+};
+
+/**
+ * The visitor's location as Vercel's edge saw it. Only on serverless hosts,
+ * where the edge sets these headers itself; anywhere else a visitor could
+ * send them, so they are not trusted.
+ */
+export function edgeLocation(headers: Headers): Location | null {
+  if (!isServerless()) return null;
+  const country = headers.get('x-vercel-ip-country')?.trim().toUpperCase();
+  if (!country || !/^[A-Z]{2}$/.test(country) || country === 'XX') return null;
+  return {
+    country,
+    region: decodeHeader(headers.get('x-vercel-ip-country-region')),
+    city: decodeHeader(headers.get('x-vercel-ip-city')),
+    source: 'ip',
+  };
 }
 
 function openDatabase(path: string) {
@@ -97,6 +128,9 @@ export async function ensureGeoDatabase(): Promise<void> {
 }
 
 export function geoStatus() {
+  if (!state.reader && isServerless() && process.env.ANALYTICS_GEO_DOWNLOAD !== '1') {
+    return { ready: true, builtAt: null, error: null, source: 'edge' as const };
+  }
   return { ready: Boolean(state.reader), builtAt: state.builtAt ?? null, error: state.reader ? null : state.error ?? null };
 }
 

@@ -6,6 +6,7 @@ import { currentAdminEmail, requireAdmin } from '@/lib/adminAuth';
 import { ApiError, handleApiError, parseJson, success } from '@/lib/api';
 import { deleteCampaign, recountCampaign, updateCampaign, type CampaignInput } from '@/lib/mail/campaigns';
 import { mailCampaignSchema } from '@/lib/schemas';
+import { wakeMailWorker } from '@/lib/mail/wake';
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -22,6 +23,9 @@ export async function GET(request: NextRequest, context: Context) {
     await connectDB();
     const campaign = await MailCampaign.findById(id).select('-snapshot.html -snapshot.text').lean() as any;
     if (!campaign) throw new ApiError(404, 'Campaign not found.', 'NOT_FOUND');
+    // A campaign larger than one send pass keeps going while it is watched
+    // (serverless hosts have no background worker; elsewhere this is a no-op).
+    if (['preparing', 'sending'].includes(campaign.status)) wakeMailWorker();
     // Counted from the records on every read, so what admin sees can't be stale.
     const counters = ['draft', 'scheduled'].includes(campaign.status) ? campaign.counters : await recountCampaign(id);
     return success({ ...campaign, counters }, { headers: { 'Cache-Control': 'no-store' } });
